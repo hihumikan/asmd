@@ -1,0 +1,58 @@
+# ASMD 設定ファイルテンプレート
+# 必要に応じて config.toml にコピーして編集してください（未作成でも初期値で動作します）
+
+[audio]
+# 入力デバイス名の部分一致指定（空欄の場合は DR-07X / TASCAM 系デバイスを優先して自動検出します）
+input_device = ""
+
+# ローカル試聴モード（asmd loopback）で使用する出力デバイス名（空欄で Windows 既定の再生デバイス）
+output_device = ""
+
+# 使用する入力チャンネル番号（0始まり：DR-07X は 0=Left, 1=Right）
+left_channel = 0
+right_channel = 1
+
+# 希望するサンプルレート（Hz）
+# ※ TASCAM DR-07X 本体メニューの「USB -> オーディオI/F -> サンプル: 48kHz」に設定するとリサンプル遅延ゼロになります
+preferred_sample_rate = 48000
+
+# 希望するオーディオバッファサイズ（フレーム数：48kHz時 128フレーム ≒ 2.7ms, 256フレーム ≒ 5.3ms）
+buffer_frames = 160
+
+# Discord 送信リングバッファの上限（ms）。これを超えると自動で最新位置へクロスフェード追従し遅延蓄積を防ぎます
+max_stream_buffer_ms = 60.0
+
+[dsp]
+# ASMR 入力ゲイン（dB: -24.0 〜 +24.0）
+gain_db = 0.0
+
+# L/R チャンネル反転（DR-07X のマイク開閉 A-B / X-Y の向きと左右が逆になっている場合に true）
+swap_lr = false
+
+# 左右音量バランス（-1.0 = 左のみ, 0.0 = 中央原音, +1.0 = 右のみ）
+balance = 0.0
+
+# ステレオ幅（Mid-Side 調整：0.0 = モノラル, 1.0 = 原音バイノーラル, 1.5〜2.0 = 空間広がり強調）
+width = 1.0
+
+# ローカット（ハイパス）フィルタ：空調音・机の振動・吹かれの超低域ノイズを除去
+hpf_enabled = true
+hpf_cutoff_hz = 40.0
+
+# マスター出力ゲイン（dB: -24.0 〜 +12.0）
+master_gain_db = 0.0
+
+# ゼロ遅延ピークリミッター（マイク接触時などの突発音からリスナーの耳を保護）
+limiter_enabled = true
+limiter_threshold_db = -1.0
+
+[discord]
+# チャンネルの上限ビットレートを最大まで使用するか（true の場合 Bitrate::Max を適用）
+use_max_bitrate = true
+
+# use_max_bitrate = false の場合に指定するビットレート（kbps: 64 〜 384）
+bitrate_kbps = 256
+
+[web]
+# ローカル Web ミキサー UI の待受アドレス
+bind_addr = "127.0.0.1:8765"

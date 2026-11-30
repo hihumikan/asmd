@@ -1,0 +1,32 @@
+[package]
+name = "asmd"
+version = "0.1.0"
+edition = "2021"
+description = "Low-latency binaural ASMR Discord Voice Bot optimized for TASCAM DR-07X on Windows"
+
+[features]
+default = []
+# TASCAM 公式 ASIO ドライバ直結を有効化する場合（LLVM + Steinberg ASIO SDK が必要）
+asio = ["cpal/asio"]
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive", "env"] }
+dotenvy = "0.15"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# 非同期ランタイム & 内蔵 Web ミキサーサーバー
+tokio = { version = "1", features = ["full"] }
+axum = { version = "0.8", features = ["ws"] }
+
+# 低遅延オーディオ入出力 & ロックフリーリングバッファ
+cpal = "0.17"
+ringbuf = "0.4"
+
+# Discord Bot & Voice (DAVE E2EE ネイティブ対応)
+serenity = { version = "0.12", default-features = false, features = ["builder", "cache", "client", "gateway", "http", "model", "rustls_backend"] }
+songbird = { version = "0.6", features = ["serenity", "gateway", "driver"] }

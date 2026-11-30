@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ASMD — Binaural ASMR Low-Latency Mixer</title>
+  <style>
+    :root {
+      --bg: #0d1017;
+      --panel: #151a24;
+      --panel-border: #252d3d;
+      --text: #e6edf3;
+      --muted: #8b95a5;
+      --accent: #58a6ff;
+      --accent-glow: rgba(88, 166, 255, 0.22);
+      --green: #3fb950;
+      --amber: #d29922;
+      --red: #f85149;
+      --purple: #a371f7;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", "Hiragino Sans", "Meiryo", system-ui, sans-serif;
+      background: radial-gradient(circle at top, #141b29 0%, var(--bg) 60%);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 20px;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 980px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    header {
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      padding: 16px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 18px;
+      box-shadow: 0 4px 14px rgba(59, 130, 246, 0.35);
+    }
+    .brand h1 { font-size: 18px; font-weight: 700; letter-spacing: 0.3px; }
+    .brand p { font-size: 12px; color: var(--muted); }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .badge {
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: #1d2433;
+      border: 1px solid var(--panel-border);
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .badge.ok { color: #7ee787; border-color: rgba(63, 185, 80, 0.4); background: rgba(63, 185, 80, 0.1); }
+    .badge.warn { color: #f2cc60; border-color: rgba(210, 153, 34, 0.45); background: rgba(210, 153, 34, 0.12); }
+    .badge.live { color: #a5d6ff; border-color: rgba(88, 166, 255, 0.45); background: rgba(88, 166, 255, 0.12); }
+
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+
+    .alert-banner {
+      display: none;
+      background: rgba(210, 153, 34, 0.14);
+      border: 1px solid rgba(210, 153, 34, 0.45);
+      color: #f2cc60;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 780px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .card-full { grid-column: 1 / -1; }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      padding-bottom: 10px;
+    }
+    .card-title { font-size: 14px; font-weight: 700; color: #cdd9e5; text-transform: uppercase; letter-spacing: 0.6px; }
+    .card-sub { font-size: 12px; color: var(--muted); }
+
+    /* メータースタイル */
+    .meter-group { display: flex; flex-direction: column; gap: 10px; }
+    .meter-row {
+      display: grid;
+      grid-template-columns: 76px 1fr 56px;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+    }
+    .meter-label { color: var(--muted); font-weight: 600; }
+    .meter-track {
+      height: 14px;
+      background: #0b0e14;
+      border: 1px solid #222938;
+      border-radius: 7px;
+      position: relative;
+      overflow: hidden;
+    }
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 6px;
+      background: linear-gradient(90deg, #2ea043 0%, #3fb950 65%, #d29922 85%, #f85149 100%);
+      transition: width 45ms linear;
+    }
+    .meter-fill.gr {
+      background: linear-gradient(90deg, #f0883e, #f85149);
+    }
+    .meter-peak-tick {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: #ffffff;
+      left: 0%;
+      opacity: 0.85;
+    }
+    .meter-val {
+      text-align: right;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      color: #adbac7;
+      font-size: 12px;
+    }
+
+    .telemetry-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      padding-top: 6px;
+      border-top: 1px solid rgba(255,255,255,0.05);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .telemetry-strip strong { color: var(--text); font-family: ui-monospace, monospace; }
+
+    /* トグル・アクションボタン */
+    .btn-row { display: flex; flex-wrap: wrap; gap: 10px; }
+    button {
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 9px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--panel-border);
+      background: #1d2433;
+      color: var(--text);
+      transition: all 0.15s ease;
+    }
+    button:hover { border-color: #445168; background: #242d40; }
+    button.active-mute {
+      background: rgba(248, 81, 73, 0.22);
+      border-color: var(--red);
+      color: #ff7b72;
+      box-shadow: 0 0 12px rgba(248, 81, 73, 0.25);
+    }
+    button.active-toggle {
+      background: var(--accent-glow);
+      border-color: var(--accent);
+      color: #a5d6ff;
+    }
+    button.small-chip {
+      font-size: 11px;
+      padding: 4px 9px;
+      border-radius: 6px;
+      color: var(--muted);
+    }
+
+    /* スライダーコントロール */
+    .control { display: flex; flex-direction: column; gap: 6px; }
+    .control-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 13px;
+    }
+    .control-name { font-weight: 600; color: #d0d7de; }
+    .control-readout {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 13px;
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .control-hint { font-size: 11px; color: var(--muted); }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      background: #0b0e14;
+      border: 1px solid #262f40;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid #ffffff;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.45);
+    }
+
+    footer {
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+      padding: 6px 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="brand-icon">🎧</div>
+        <div>
+          <h1>ASMD Binaural Mixer</h1>
+          <p>TASCAM DR-07X Optimized • 48kHz Stereo • Discord DAVE E2EE</p>
+        </div>
+      </div>
+      <div class="badges">
+        <span id="wsBadge" class="badge"><span class="dot"></span>WS 接続中...</span>
+        <span id="modeBadge" class="badge">待機中</span>
+        <span id="deviceBadge" class="badge">デバイス取得中...</span>
+      </div>
+    </header>
+
+    <div id="rateWarning" class="alert-banner"></div>
+
+    <!-- リアルタイムメーター -->
+    <section class="card card-full">
+      <div class="card-header">
+        <span class="card-title">リアルタイム ステレオレベル & 遅延モニター</span>
+        <span class="card-sub">左マイク・右マイクを軽くタップして L/R の分離と向きを確認できます</span>
+      </div>
+
+      <div class="meter-group">
+        <div class="meter-row">
+          <span class="meter-label">IN Left</span>
+          <div class="meter-track"><div id="inPeakL" class="meter-fill"></div></div>
+          <span id="inValL" class="meter-val">-∞ dB</span>
+        </div>
+        <div class="meter-row">
+          <span class="meter-label">IN Right</span>
+          <div class="meter-track"><div id="inPeakR" class="meter-fill"></div></div>
+          <span id="inValR" class="meter-val">-∞ dB</span>
+        </div>
+        <div class="meter-row" style="margin-top: 4px;">
+          <span class="meter-label">OUT Left</span>
+          <div class="meter-track">
+            <div id="outRmsL" class="meter-fill"></div>
+            <div id="outTickL" class="meter-peak-tick"></div>
+          </div>
+          <span id="outValL" class="meter-val">-∞ dB</span>
+        </div>
+        <div class="meter-row">
+          <span class="meter-label">OUT Right</span>
+          <div class="meter-track">
+            <div id="outRmsR" class="meter-fill"></div>
+            <div id="outTickR" class="meter-peak-tick"></div>
+          </div>
+          <span id="outValR" class="meter-val">-∞ dB</span>
+        </div>
+        <div class="meter-row">
+          <span class="meter-label">Limiter GR</span>
+          <div class="meter-track"><div id="grBar" class="meter-fill gr"></div></div>
+          <span id="grVal" class="meter-val">0.0 dB</span>
+        </div>
+      </div>
+
+      <div class="telemetry-strip">
+        <span>送信リングバッファ: <strong id="bufFill">0.0 ms</strong> / 上限 <strong id="bufMax">60 ms</strong></span>
+        <span>ドリフト自動追従: <strong id="driftCount">0</strong> 回</span>
+        <span>サンプルレート: <strong id="srText">-</strong></span>
+      </div>
+    </section>
+
+    <div class="grid">
+      <!-- 左カラム：バイノーラル入力・空間幅調整 -->
+      <section class="card">
+        <div class="card-header">
+          <span class="card-title">TASCAM バイノーラル調整</span>
+          <span class="card-sub">ASMR Stereo Strip</span>
+        </div>
+
+        <div class="btn-row">
+          <button id="btnMute" type="button">🔇 ミュート (OFF)</button>
+          <button id="btnSwapLr" type="button">⇄ L/R 左右反転 (OFF)</button>
+        </div>
+        <p class="control-hint">※ DR-07X の可動マイク（A-B外向き / X-Y交差）の向きと実際の左右が逆のとき「L/R 左右反転」で即座に補正できます。</p>
+
+        <div class="control">
+          <div class="control-top">
+            <span class="control-name">ASMR 入力ゲイン</span>
+            <span id="lblGain" class="control-readout">0.0 dB</span>
+          </div>
+          <input id="rngGain" type="range" min="-24" max="24" step="0.5" value="0" />
+        </div>
+
+        <div class="control">
+          <div class="control-top">
+            <span class="control-name">左右バランス (L / R Balance)</span>
+            <span id="lblBalance" class="control-readout">Center (0.00)</span>
+          </div>
+          <input id="rngBalance" type="range" min="-1" max="1" step="0.02" value="0" />
+          <div class="btn-row">
+            <button class="small-chip" data-set-balance="-0.5">左寄り (-0.5)</button>
+            <button class="small-chip" data-set-balance="0">中央リセット (0)</button>
+            <button class="small-chip" data-set-balance="0.5">右寄り (+0.5)</button>
+          </div>
+        </div>
+
+        <div class="control">
+          <div class="control-top">
+            <span class="control-name">ステレオ幅 (Mid-Side Width)</span>
+            <span id="lblWidth" class="control-readout">100% (原音)</span>
+          </div>
+          <input id="rngWidth" type="range" min="0" max="2" step="0.05" value="1" />
+          <div class="btn-row">
+            <button class="small-chip" data-set-width="0">0% (Mono)</button>
+            <button class="small-chip" data-set-width="1">100% (原音バイノーラル)</button>
+            <button class="small-chip" data-set-width="1.4">140% (耳元ワイド)</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 右カラム：ローカット＆マスター保護リミッター -->
+      <section class="card">
+        <div class="card-header">
+          <span class="card-title">ローカット & マスター耳保護</span>
+          <span class="card-sub">Filter & Safety Limiter</span>
+        </div>
+
+        <div class="btn-row">
+          <button id="btnHpf" type="button" class="active-toggle">ローカット HPF: ON</button>
+          <button id="btnLimiter" type="button" class="active-toggle">耳保護リミッター: ON</button>
+        </div>
+
+        <div class="control">
+          <div class="control-top">
+            <span class="control-name">ローカット周波数 (空調・吹かれ除去)</span>
+            <span id="lblHpf" class="control-readout">40 Hz</span>
+          </div>
+          <input id="rngHpf" type="range" min="20" max="250" step="5" value="40" />
+          <span class="control-hint">40〜80Hz に設定すると、声や耳かきの質感を損なわずにエアコン音や机の振動ノイズを抑えられます。</span>
+        </div>
+
+        <div class="control">
+          <div class="control-top">
+            <span class="control-name">マスター出力音量</span>
+            <span id="lblMaster" class="control-readout">0.0 dB</span>
+          </div>
+          <input id="rngMaster" type="range" min="-24" max="12" step="0.5" value="0" />
+        </div>
+
+        <div class="control">
+          <div class="control-top">
+            <span class="control-name">ピークリミッター上限しきい値</span>
+            <span id="lblLimiter" class="control-readout">-1.0 dBFS</span>
+          </div>
+          <input id="rngLimiter" type="range" min="-15" max="-0.1" step="0.1" value="-1.0" />
+          <span class="control-hint">遅延ゼロ・左右リンク方式のため、マイク接触時の突発音をバイノーラル定位を崩さずに自動抑制します。</span>
+        </div>
+
+        <div class="btn-row" style="margin-top: auto; padding-top: 8px;">
+          <button id="btnReset" type="button">↺ 全パラメータを初期値に戻す</button>
+        </div>
+      </section>
+    </div>
+
+    <footer>
+      ASMD Phase 1 MVP — スライダーをダブルクリックすると規定値にリセットされます。
+    </footer>
+  </div>
+
+  <script>
+    (() => {
+      const el = (id) => document.getElementById(id);
+      let ws = null;
+      let state = {
+        gain_db: 0.0,
+        mute: false,
+        swap_lr: false,
+        balance: 0.0,
+        width: 1.0,
+        hpf_enabled: true,
+        hpf_cutoff_hz: 40.0,
+        master_gain_db: 0.0,
+        limiter_enabled: true,
+        limiter_threshold_db: -1.0,
+      };
+      let dragging = false;
+
+      function linToDb(lin) {
+        if (!lin || lin <= 0.00001) return -100.0;
+        return 20.0 * Math.log10(lin);
+      }
+
+      // -60dB 〜 0dB を 0% 〜 100% にマッピング
+      function dbToPercent(db) {
+        const clamped = Math.max(-60.0, Math.min(0.0, db));
+        return ((clamped + 60.0) / 60.0) * 100.0;
+      }
+
+      function fmtDb(lin) {
+        const db = linToDb(lin);
+        return db <= -59.5 ? "-∞ dB" : `${db.toFixed(1)} dB`;
+      }
+
+      function renderParams(p) {
+        state = { ...state, ...p };
+
+        const btnMute = el("btnMute");
+        btnMute.textContent = state.mute ? "🔇 ミュート中 (ON)" : "🔊 ミュート (OFF)";
+        btnMute.className = state.mute ? "active-mute" : "";
+
+        const btnSwap = el("btnSwapLr");
+        btnSwap.textContent = state.swap_lr ? "⇄ L/R 左右反転 (ON)" : "⇄ L/R 左右反転 (OFF)";
+        btnSwap.className = state.swap_lr ? "active-toggle" : "";
+
+        const btnHpf = el("btnHpf");
+        btnHpf.textContent = `ローカット HPF: ${state.hpf_enabled ? "ON" : "OFF"}`;
+        btnHpf.className = state.hpf_enabled ? "active-toggle" : "";
+
+        const btnLim = el("btnLimiter");
+        btnLim.textContent = `耳保護リミッター: ${state.limiter_enabled ? "ON" : "OFF"}`;
+        btnLim.className = state.limiter_enabled ? "active-toggle" : "";
+
+        if (!dragging) {
+          el("rngGain").value = state.gain_db;
+          el("rngBalance").value = state.balance;
+          el("rngWidth").value = state.width;
+          el("rngHpf").value = state.hpf_cutoff_hz;
+          el("rngMaster").value = state.master_gain_db;
+          el("rngLimiter").value = state.limiter_threshold_db;
+        }
+
+        el("lblGain").textContent = `${state.gain_db >= 0 ? "+" : ""}${state.gain_db.toFixed(1)} dB`;
+        const bal = state.balance;
+        el("lblBalance").textContent =
+          Math.abs(bal) < 0.01 ? "Center (0.00)" : (bal < 0 ? `Left (${bal.toFixed(2)})` : `Right (+${bal.toFixed(2)})`);
+
+        const wPct = Math.round(state.width * 100);
+        const wTag = wPct === 0 ? " (Mono)" : wPct === 100 ? " (原音)" : wPct > 100 ? " (ワイド)" : " (ナロー)";
+        el("lblWidth").textContent = `${wPct}%${wTag}`;
+
+        el("lblHpf").textContent = `${Math.round(state.hpf_cutoff_hz)} Hz`;
+        el("lblMaster").textContent = `${state.master_gain_db >= 0 ? "+" : ""}${state.master_gain_db.toFixed(1)} dB`;
+        el("lblLimiter").textContent = `${state.limiter_threshold_db.toFixed(1)} dBFS`;
+      }
+
+      function renderTelemetry(t) {
+        const inDbL = linToDb(t.input_peak_l);
+        const inDbR = linToDb(t.input_peak_r);
+        el("inPeakL").style.width = `${dbToPercent(inDbL)}%`;
+        el("inPeakR").style.width = `${dbToPercent(inDbR)}%`;
+        el("inValL").textContent = fmtDb(t.input_peak_l);
+        el("inValR").textContent = fmtDb(t.input_peak_r);
+
+        const outRmsDbL = linToDb(t.output_rms_l);
+        const outRmsDbR = linToDb(t.output_rms_r);
+        const outPkDbL = linToDb(t.output_peak_l);
+        const outPkDbR = linToDb(t.output_peak_r);
+
+        el("outRmsL").style.width = `${dbToPercent(outRmsDbL)}%`;
+        el("outRmsR").style.width = `${dbToPercent(outRmsDbR)}%`;
+        el("outTickL").style.left = `${dbToPercent(outPkDbL)}%`;
+        el("outTickR").style.left = `${dbToPercent(outPkDbR)}%`;
+        el("outValL").textContent = fmtDb(t.output_peak_l);
+        el("outValR").textContent = fmtDb(t.output_peak_r);
+
+        const grPct = Math.min(100, (t.limiter_gr_db / 18.0) * 100.0);
+        el("grBar").style.width = `${grPct}%`;
+        el("grVal").textContent = t.limiter_gr_db > 0.05 ? `-${t.limiter_gr_db.toFixed(1)} dB` : "0.0 dB";
+
+        el("bufFill").textContent = `${t.buffer_fill_ms.toFixed(1)} ms`;
+        el("bufMax").textContent = `${t.max_buffer_ms.toFixed(0)} ms`;
+        el("driftCount").textContent = `${t.drift_trim_count}`;
+
+        if (t.device && t.device.input_device_name) {
+          const d = t.device;
+          el("deviceBadge").className = d.device_channels >= 2 ? "badge ok" : "badge warn";
+          el("deviceBadge").textContent = `🎙 ${d.input_device_name} (${d.device_channels}ch)`;
+          el("srText").textContent = `${d.device_sample_rate} Hz (${d.device_sample_rate === 48000 ? "ネイティブ直通" : "48kHz自動変換"})`;
+
+          const modeBadge = el("modeBadge");
+          if (d.mode === "loopback") {
+            modeBadge.className = "badge live";
+            modeBadge.textContent = "🎧 ローカル試聴中 (Loopback)";
+          } else if (t.vc_connected) {
+            modeBadge.className = "badge ok";
+            modeBadge.textContent = "🟢 Discord VC 配信中";
+          } else {
+            modeBadge.className = "badge";
+            modeBadge.textContent = "⚪ Discord VC 待機中 (/join)";
+          }
+
+          const warnBanner = el("rateWarning");
+          if (d.device_channels < 2) {
+            warnBanner.style.display = "block";
+            warnBanner.textContent = "⚠️ 入力デバイスが 1ch (モノラル) になっています！Windows の「サウンドの詳細設定 → 録音 → DR-07X のプロパティ → 詳細」で「2チャンネル、48000 Hz」に変更してください。";
+          } else if (d.device_sample_rate !== 48000) {
+            warnBanner.style.display = "block";
+            warnBanner.textContent = `💡 現在 ${d.device_sample_rate} Hz から 48000 Hz へ自動リサンプリング中です。DR-07X 本体の USB オーディオI/F 設定を「48kHz」に合わせるとさらに低遅延になります。`;
+          } else {
+            warnBanner.style.display = "none";
+          }
+        }
+      }
+
+      function sendPatch(patch) {
+        state = { ...state, ...patch };
+        renderParams(state);
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify(patch));
+        } else {
+          fetch("/api/params", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(patch),
+          }).catch(() => {});
+        }
+      }
+
+      function bindSlider(id, key, defaultVal) {
+        const input = el(id);
+        input.addEventListener("pointerdown", () => { dragging = true; });
+        window.addEventListener("pointerup", () => { dragging = false; });
+        input.addEventListener("input", () => {
+          sendPatch({ [key]: parseFloat(input.value) });
+        });
+        input.addEventListener("dblclick", () => {
+          input.value = defaultVal;
+          sendPatch({ [key]: defaultVal });
+        });
+      }
+
+      bindSlider("rngGain", "gain_db", 0.0);
+      bindSlider("rngBalance", "balance", 0.0);
+      bindSlider("rngWidth", "width", 1.0);
+      bindSlider("rngHpf", "hpf_cutoff_hz", 40.0);
+      bindSlider("rngMaster", "master_gain_db", 0.0);
+      bindSlider("rngLimiter", "limiter_threshold_db", -1.0);
+
+      el("btnMute").addEventListener("click", () => sendPatch({ mute: !state.mute }));
+      el("btnSwapLr").addEventListener("click", () => sendPatch({ swap_lr: !state.swap_lr }));
+      el("btnHpf").addEventListener("click", () => sendPatch({ hpf_enabled: !state.hpf_enabled }));
+      el("btnLimiter").addEventListener("click", () => sendPatch({ limiter_enabled: !state.limiter_enabled }));
+
+      document.querySelectorAll("[data-set-balance]").forEach((btn) => {
+        btn.addEventListener("click", () => sendPatch({ balance: parseFloat(btn.dataset.setBalance) }));
+      });
+      document.querySelectorAll("[data-set-width]").forEach((btn) => {
+        btn.addEventListener("click", () => sendPatch({ width: parseFloat(btn.dataset.setWidth) }));
+      });
+
+      el("btnReset").addEventListener("click", () => {
+        sendPatch({
+          gain_db: 0.0,
+          mute: false,
+          swap_lr: false,
+          balance: 0.0,
+          width: 1.0,
+          hpf_enabled: true,
+          hpf_cutoff_hz: 40.0,
+          master_gain_db: 0.0,
+          limiter_enabled: true,
+          limiter_threshold_db: -1.0,
+        });
+      });
+
+      function connectWs() {
+        const proto = location.protocol === "https:" ? "wss:" : "ws:";
+        ws = new WebSocket(`${proto}//${location.host}/ws`);
+        const badge = el("wsBadge");
+
+        ws.addEventListener("open", () => {
+          badge.className = "badge ok";
+          badge.innerHTML = '<span class="dot"></span>リアルタイム接続中';
+        });
+
+        ws.addEventListener("message", (ev) => {
+          try {
+            const msg = JSON.parse(ev.data);
+            if (msg.type === "init" || msg.type === "params") {
+              renderParams(msg.params);
+            }
+            if (msg.telemetry) {
+              renderTelemetry(msg.telemetry);
+            }
+          } catch (_) {}
+        });
+
+        ws.addEventListener("close", () => {
+          badge.className = "badge warn";
+          badge.innerHTML = '<span class="dot"></span>再接続中...';
+          setTimeout(connectWs, 1200);
+        });
+      }
+
+      connectWs();
+    })();
+  </script>
+</body>
+</html>

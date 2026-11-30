@@ -1,0 +1,306 @@
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+
+use anyhow::{Context, Result};
+use serenity::all::{
+    ChannelId, ChannelType, CommandInteraction, CreateCommand, CreateCommandOption,
+    CreateInteractionResponse, CreateInteractionResponseMessage, EventHandler, GatewayIntents,
+    Guild, Interaction, Ready, VoiceState,
+};
+use serenity::async_trait;
+use serenity::Client;
+use songbird::driver::{Bitrate, MixMode};
+use songbird::{Config as SongbirdConfig, SerenityInit};
+
+use crate::audio::hub::AudioConsumerHub;
+use crate::config::{DiscordConfig, WebConfig};
+use crate::discord::stream::create_live_songbird_input;
+use crate::dsp::params::SharedParams;
+
+struct BotHandler {
+    hub: Arc<AudioConsumerHub>,
+    params: Arc<SharedParams>,
+    discord_cfg: DiscordConfig,
+    web_cfg: WebConfig,
+}
+
+impl BotHandler {
+    fn build_commands() -> Vec<CreateCommand> {
+        let join_cmd = CreateCommand::new("join")
+            .description("VCへ参加し、TASCAM バイノーラル音声の低遅延ステレオ配信を開始します")
+            .add_option(
+                CreateCommandOption::new(
+                    serenity::all::CommandOptionType::Channel,
+                    "channel",
+                    "参加先のボイスチャンネル（省略時はあなたが現在入っているVC）",
+                )
+                .channel_types(vec![ChannelType::Voice, ChannelType::Stage])
+                .required(false),
+            );
+
+        let leave_cmd =
+            CreateCommand::new("leave").description("配信を停止してボイスチャンネルから退出します");
+
+        let status_cmd = CreateCommand::new("status")
+            .description("現在のオーディオ入力・DSP設定・バッファ遅延ステータスを表示します");
+
+        vec![join_cmd, leave_cmd, status_cmd]
+    }
+
+    async fn handle_join(&self, ctx: &serenity::all::Context, cmd: &CommandInteraction) -> String {
+        let Some(guild_id) = cmd.guild_id else {
+            return "このコマンドはサーバー（Guild）内でのみ使用できます。".to_string();
+        };
+
+        // 1. オプション指定があればそのVC、なければコマンド実行者が入っているVCを取得
+        let explicit_channel: Option<ChannelId> = cmd
+            .data
+            .options
+            .iter()
+            .find(|opt| opt.name == "channel")
+            .and_then(|opt| opt.value.as_channel_id());
+
+        let target_channel_id = if let Some(ch) = explicit_channel {
+            Some(ch)
+        } else {
+            // GuildRef は !Send のため await 前にスコープを閉じて ChannelId のみ取り出す
+            ctx.cache.guild(guild_id).and_then(|guild| {
+                guild
+                    .voice_states
+                    .get(&cmd.user.id)
+                    .and_then(|vs| vs.channel_id)
+            })
+        };
+
+        let Some(channel_id) = target_channel_id else {
+            return "先にボイスチャンネルへ入るか、`/join channel:#VC名` で参加先を指定してください。"
+                .to_string();
+        };
+
+        let Some(manager) = songbird::get(ctx).await else {
+            return "内部エラー: Songbird Voice Manager が初期化されていません。".to_string();
+        };
+
+        let call_lock = match manager.join(guild_id, channel_id).await {
+            Ok(lock) => lock,
+            Err(e) => {
+                tracing::error!("VC 参加失敗 (guild={}, ch={}): {:?}", guild_id, channel_id, e);
+                return format!("ボイスチャンネルへの接続に失敗しました: `{e}`");
+            }
+        };
+
+        {
+            let mut call = call_lock.lock().await;
+            if self.discord_cfg.use_max_bitrate {
+                call.set_bitrate(Bitrate::Max);
+            } else {
+                let bps = (self.discord_cfg.bitrate_kbps.clamp(32, 384) * 1000) as i32;
+                call.set_bitrate(Bitrate::Bits(bps));
+            }
+
+            let live_input = create_live_songbird_input(Arc::clone(&self.hub));
+            let track_handle = call.play_only_input(live_input);
+            let _ = track_handle.set_volume(1.0);
+        }
+
+        self.params.vc_connected.store(true, Ordering::Relaxed);
+        let telem = self.params.consume_telemetry();
+        let bitrate_desc = if self.discord_cfg.use_max_bitrate {
+            "チャンネル上限最大 (Bitrate::Max)".to_string()
+        } else {
+            format!("{} kbps", self.discord_cfg.bitrate_kbps)
+        };
+
+        tracing::info!(
+            "Discord VC 配信開始: guild={}, channel={}",
+            guild_id,
+            channel_id
+        );
+
+        format!(
+            "🎧 **バイノーラル低遅延配信を開始しました！** (<#{channel_id}>)\n\
+             ・入力機材: `{}` ({} Hz / {}ch)\n\
+             ・モード: **48kHz Stereo / Opus / DAVE E2EE 対応**\n\
+             ・ビットレート: `{}`\n\
+             ・Web ミキサー UI: `http://{}`",
+            telem.device.input_device_name,
+            telem.device.device_sample_rate,
+            telem.device.device_channels,
+            bitrate_desc,
+            self.web_cfg.bind_addr
+        )
+    }
+
+    async fn handle_leave(&self, ctx: &serenity::all::Context, cmd: &CommandInteraction) -> String {
+        let Some(guild_id) = cmd.guild_id else {
+            return "このコマンドはサーバー内でのみ使用できます。".to_string();
+        };
+
+        let Some(manager) = songbird::get(ctx).await else {
+            return "Songbird が初期化されていません。".to_string();
+        };
+
+        if manager.get(guild_id).is_some() {
+            if let Err(e) = manager.remove(guild_id).await {
+                return format!("VC からの退出時にエラーが発生しました: `{e}`");
+            }
+            self.params.vc_connected.store(false, Ordering::Relaxed);
+            tracing::info!("Discord VC から退出しました: guild={}", guild_id);
+            "ボイスチャンネルから退出しました。".to_string()
+        } else {
+            "現在ボイスチャンネルに参加していません。".to_string()
+        }
+    }
+
+    fn handle_status(&self) -> String {
+        let p = self.params.snapshot_params();
+        let t = self.params.consume_telemetry();
+        let vc_state = if t.vc_connected { "配信中 🟢" } else { "待機中 ⚪" };
+        let lr_state = if p.swap_lr { "反転 (R⇄L)" } else { "通常 (L/R)" };
+
+        format!(
+            "📊 **ASMD ステータス ({vc_state})**\n\
+             ・入力デバイス: `{}` (`{}` / {} Hz / {}ch)\n\
+             ・ASMR ゲイン: `{:+.1} dB` (Mute: `{}`) | マスター: `{:+.1} dB`\n\
+             ・L/R 向き: `{}` | バランス: `{:+.2}` | ステレオ幅: `{:.0}%`\n\
+             ・ローカット HPF: `{}` (`{:.0} Hz`) | リミッター: `{}` (`{:.1} dB`)\n\
+             ・送信バッファ残量: `{:.1} ms` (上限 `{:.0} ms` / ドリフト追従 `{}` 回)\n\
+             ・Web ミキサー: `http://{}`",
+            t.device.input_device_name,
+            t.device.host_name,
+            t.device.device_sample_rate,
+            t.device.device_channels,
+            p.gain_db,
+            p.mute,
+            p.master_gain_db,
+            lr_state,
+            p.balance,
+            p.width * 100.0,
+            if p.hpf_enabled { "ON" } else { "OFF" },
+            p.hpf_cutoff_hz,
+            if p.limiter_enabled { "ON" } else { "OFF" },
+            p.limiter_threshold_db,
+            t.buffer_fill_ms,
+            t.max_buffer_ms,
+            t.drift_trim_count,
+            self.web_cfg.bind_addr
+        )
+    }
+}
+
+#[async_trait]
+impl EventHandler for BotHandler {
+    async fn ready(&self, ctx: serenity::all::Context, ready: Ready) {
+        tracing::info!(
+            "Discord Bot ログイン完了: {} ({} サーバーに参加中)",
+            ready.user.name,
+            ready.guilds.len()
+        );
+
+        let commands = Self::build_commands();
+        for guild_status in &ready.guilds {
+            if let Err(e) = guild_status.id.set_commands(&ctx.http, commands.clone()).await {
+                tracing::warn!(
+                    "ギルド {} へのスラッシュコマンド登録に失敗しました: {}",
+                    guild_status.id,
+                    e
+                );
+            }
+        }
+    }
+
+    async fn guild_create(&self, ctx: serenity::all::Context, guild: Guild, is_new: Option<bool>) {
+        // 起動後に新しく招待されたサーバーにも即座にスラッシュコマンドを登録
+        if is_new.unwrap_or(false) {
+            let _ = guild.id.set_commands(&ctx.http, Self::build_commands()).await;
+        }
+    }
+
+    async fn voice_state_update(
+        &self,
+        ctx: serenity::all::Context,
+        old: Option<VoiceState>,
+        new: VoiceState,
+    ) {
+        // Bot 自身が VC から切断・キックされた場合にステータスフラグを同期
+        let bot_id = ctx.cache.current_user().id;
+        if new.user_id == bot_id && new.channel_id.is_none() && old.is_some() {
+            self.params.vc_connected.store(false, Ordering::Relaxed);
+            if let Some(gid) = new.guild_id {
+                if let Some(manager) = songbird::get(&ctx).await {
+                    let _ = manager.remove(gid).await;
+                }
+            }
+            tracing::info!("Bot がボイスチャンネルから切断されました");
+        }
+    }
+
+    async fn interaction_create(&self, ctx: serenity::all::Context, interaction: Interaction) {
+        let Interaction::Command(cmd) = interaction else {
+            return;
+        };
+
+        // /join は VC ハンドシェイク（最大数秒）を伴うため先に defer 応答して 3秒タイムアウトを防止
+        if cmd.data.name == "join" {
+            let _ = cmd.defer(&ctx.http).await;
+            let reply_text = self.handle_join(&ctx, &cmd).await;
+            let _ = cmd
+                .edit_response(
+                    &ctx.http,
+                    serenity::all::EditInteractionResponse::new().content(reply_text),
+                )
+                .await;
+            return;
+        }
+
+        let content = match cmd.data.name.as_str() {
+            "leave" => self.handle_leave(&ctx, &cmd).await,
+            "status" => self.handle_status(),
+            _ => "未対応のコマンドです。".to_string(),
+        };
+
+        let msg = CreateInteractionResponseMessage::new().content(content);
+        let _ = cmd
+            .create_response(&ctx.http, CreateInteractionResponse::Message(msg))
+            .await;
+    }
+}
+
+/// Songbird (MixMode::Stereo + DAVE E2EE) を組み込んだ Discord Bot クライアントを構築・起動する
+pub async fn run_discord_bot(
+    token: String,
+    discord_cfg: DiscordConfig,
+    web_cfg: WebConfig,
+    hub: Arc<AudioConsumerHub>,
+    params: Arc<SharedParams>,
+) -> Result<()> {
+    let intents = GatewayIntents::GUILDS | GatewayIntents::GUILD_VOICE_STATES;
+
+    // モノラル化を完全防止するため MixMode::Stereo を明示指定
+    let songbird_config = SongbirdConfig::default().mix_mode(MixMode::Stereo);
+
+    let handler = BotHandler {
+        hub,
+        params,
+        discord_cfg,
+        web_cfg,
+    };
+
+    let mut client = Client::builder(token, intents)
+        .event_handler(handler)
+        .register_songbird_from_config(songbird_config)
+        .await
+        .context("Discord クライアントの初期化に失敗しました（DISCORD_TOKEN を確認してください）")?;
+
+    tokio::select! {
+        res = client.start() => {
+            res.context("Discord クライアントがエラーで終了しました")?;
+        }
+        _ = tokio::signal::ctrl_c() => {
+            tracing::info!("Ctrl+C を受信しました。Discord VC をクリーンアップして終了します...");
+            client.shard_manager.shutdown_all().await;
+        }
+    }
+
+    Ok(())
+}
