@@ -1,15 +1,17 @@
+use std::collections::HashSet;
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result};
 use serenity::all::{
     ChannelId, ChannelType, CommandInteraction, CreateCommand, CreateCommandOption,
     CreateInteractionResponse, CreateInteractionResponseMessage, EventHandler, GatewayIntents,
-    Guild, Interaction, Ready, VoiceState,
+    Guild, GuildId, Interaction, Ready, VoiceState,
 };
 use serenity::async_trait;
 use serenity::Client;
 use songbird::driver::{Bitrate, MixMode};
+use songbird::events::{Event, EventContext, EventHandler as VoiceEventHandler, TrackEvent};
 use songbird::{Config as SongbirdConfig, SerenityInit};
 
 use crate::audio::hub::AudioConsumerHub;
@@ -17,11 +19,30 @@ use crate::config::{DiscordConfig, WebConfig};
 use crate::discord::stream::create_live_songbird_input;
 use crate::dsp::params::SharedParams;
 
+struct TrackErrorLogger;
+
+#[async_trait]
+impl VoiceEventHandler for TrackErrorLogger {
+    async fn act(&self, ctx: &EventContext<'_>) -> Option<Event> {
+        if let EventContext::Track(track_list) = ctx {
+            for (state, handle) in track_list.iter() {
+                tracing::error!(
+                    "音声トラックエラーが発生しました (uuid={}): status={:?}",
+                    handle.uuid(),
+                    state.playing
+                );
+            }
+        }
+        None
+    }
+}
+
 struct BotHandler {
     hub: Arc<AudioConsumerHub>,
     params: Arc<SharedParams>,
     discord_cfg: DiscordConfig,
     web_cfg: WebConfig,
+    registered_guilds: Mutex<HashSet<GuildId>>,
 }
 
 impl BotHandler {
@@ -101,6 +122,7 @@ impl BotHandler {
             let live_input = create_live_songbird_input(Arc::clone(&self.hub));
             let track_handle = call.play_only_input(live_input);
             let _ = track_handle.set_volume(1.0);
+            let _ = track_handle.add_event(Event::Track(TrackEvent::Error), TrackErrorLogger);
         }
 
         self.params.vc_connected.store(true, Ordering::Relaxed);
@@ -186,34 +208,63 @@ impl BotHandler {
             self.web_cfg.bind_addr
         )
     }
+    async fn ensure_guild_commands(&self, ctx: &serenity::all::Context, guild_id: GuildId, guild_name: Option<&str>) {
+        {
+            let Ok(mut set) = self.registered_guilds.lock() else {
+                return;
+            };
+            if !set.insert(guild_id) {
+                return;
+            }
+        }
+
+        let label = guild_name
+            .map(|n| format!("{} ({})", n, guild_id))
+            .unwrap_or_else(|| guild_id.to_string());
+
+        match guild_id.set_commands(&ctx.http, Self::build_commands()).await {
+            Ok(_) => {
+                tracing::info!("スラッシュコマンド (/join, /leave, /status) を登録しました: サーバー {}", label);
+            }
+            Err(e) => {
+                let app_id = ctx.cache.current_user().id;
+                tracing::warn!(
+                    "サーバー {} へのスラッシュコマンド登録に失敗しました: {}\n\
+                     👉 スコープ `applications.commands` が不足している可能性があります。以下の URL から再招待してください:\n\
+                     https://discord.com/oauth2/authorize?client_id={}&permissions=36700160&scope=bot%20applications.commands",
+                    label,
+                    e,
+                    app_id
+                );
+            }
+        }
+    }
 }
 
 #[async_trait]
 impl EventHandler for BotHandler {
     async fn ready(&self, ctx: serenity::all::Context, ready: Ready) {
+        let invite_url = format!(
+            "https://discord.com/oauth2/authorize?client_id={}&permissions=36700160&scope=bot%20applications.commands",
+            ready.user.id
+        );
         tracing::info!(
             "Discord Bot ログイン完了: {} ({} サーバーに参加中)",
             ready.user.name,
             ready.guilds.len()
         );
+        if ready.guilds.is_empty() {
+            tracing::info!("サーバー未参加です。招待 URL: {}", invite_url);
+        }
 
-        let commands = Self::build_commands();
         for guild_status in &ready.guilds {
-            if let Err(e) = guild_status.id.set_commands(&ctx.http, commands.clone()).await {
-                tracing::warn!(
-                    "ギルド {} へのスラッシュコマンド登録に失敗しました: {}",
-                    guild_status.id,
-                    e
-                );
-            }
+            self.ensure_guild_commands(&ctx, guild_status.id, None).await;
         }
     }
 
-    async fn guild_create(&self, ctx: serenity::all::Context, guild: Guild, is_new: Option<bool>) {
-        // 起動後に新しく招待されたサーバーにも即座にスラッシュコマンドを登録
-        if is_new.unwrap_or(false) {
-            let _ = guild.id.set_commands(&ctx.http, Self::build_commands()).await;
-        }
+    async fn guild_create(&self, ctx: serenity::all::Context, guild: Guild, _is_new: Option<bool>) {
+        // 起動後に新しく招待されたサーバーやキャッシュ完了サーバーにも確実にスラッシュコマンドを登録
+        self.ensure_guild_commands(&ctx, guild.id, Some(&guild.name)).await;
     }
 
     async fn voice_state_update(
@@ -284,6 +335,7 @@ pub async fn run_discord_bot(
         params,
         discord_cfg,
         web_cfg,
+        registered_guilds: Mutex::new(HashSet::new()),
     };
 
     let mut client = Client::builder(token, intents)

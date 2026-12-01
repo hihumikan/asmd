@@ -30,3 +30,5 @@ ringbuf = "0.4"
 # Discord Bot & Voice (DAVE E2EE ネイティブ対応)
 serenity = { version = "0.12", default-features = false, features = ["builder", "cache", "client", "gateway", "http", "model", "rustls_backend"] }
 songbird = { version = "0.6", features = ["serenity", "gateway", "driver"] }
+# Songbird の RawAdapter (f32le PCM) をデコードするために pcm フィーチャが必須
+symphonia = { version = "0.5", default-features = false, features = ["pcm", "wav"] }
