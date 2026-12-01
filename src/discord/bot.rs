@@ -178,28 +178,54 @@ impl BotHandler {
         let p = self.params.snapshot_params();
         let t = self.params.consume_telemetry();
         let vc_state = if t.vc_connected { "配信中 🟢" } else { "待機中 ⚪" };
-        let lr_state = if p.swap_lr { "反転 (R⇄L)" } else { "通常 (L/R)" };
+        let lr_state = if p.main_spatial_enabled {
+            format!(
+                "🧭 単一マイク 3D HRTF ({:+.0}° / {:.2}m)",
+                t.main_effective_az, p.main_distance_m
+            )
+        } else if p.swap_lr {
+            "生2ch 反転 (R⇄L)".to_string()
+        } else {
+            "生2ch 通常 (L/R)".to_string()
+        };
+        let voice_desc = if t.voice_connected {
+            format!(
+                "`{}` ({:+.0}° / {:.2}m / Gate: `{}`)",
+                t.voice_device_name,
+                t.voice_effective_az,
+                p.voice_distance_m,
+                if p.voice_gate_enabled { "ON" } else { "OFF" }
+            )
+        } else {
+            "無効（Web UIから選択可）".to_string()
+        };
+        let amb_desc = if t.ambience_playing {
+            format!("再生中 `{}` ({:+.0}° / {:.2}m)", t.active_ambience_id, t.ambience_effective_az, p.ambience_distance_m)
+        } else {
+            "停止中".to_string()
+        };
 
         format!(
-            "📊 **ASMD ステータス ({vc_state})**\n\
-             ・入力デバイス: `{}` (`{}` / {} Hz / {}ch)\n\
-             ・ASMR ゲイン: `{:+.1} dB` (Mute: `{}`) | マスター: `{:+.1} dB`\n\
-             ・L/R 向き: `{}` | バランス: `{:+.2}` | ステレオ幅: `{:.0}%`\n\
-             ・ローカット HPF: `{}` (`{:.0} Hz`) | リミッター: `{}` (`{:.1} dB`)\n\
+            "📊 **ASMD マルチトラックステータス ({vc_state})**\n\
+             ・メインASMR: `{}` (`{}` / {} Hz / {}ch)\n\
+             ・ASMR設定: ゲイン `{:+.1} dB` (Mute: `{}`) | L/R `{}` | 幅 `{:.0}%`\n\
+             ・3D Voice: {} | 3D 環境音: {}\n\
+             ・ローカット HPF: `{}` (`{:.0} Hz`) | マスター: `{:+.1} dB` | リミッター: `{}` (`{:.1} dB`)\n\
              ・送信バッファ残量: `{:.1} ms` (上限 `{:.0} ms` / ドリフト追従 `{}` 回)\n\
-             ・Web ミキサー: `http://{}`",
+             ・360° Web ミキサー: `http://{}`",
             t.device.input_device_name,
             t.device.host_name,
             t.device.device_sample_rate,
             t.device.device_channels,
             p.gain_db,
             p.mute,
-            p.master_gain_db,
             lr_state,
-            p.balance,
             p.width * 100.0,
+            voice_desc,
+            amb_desc,
             if p.hpf_enabled { "ON" } else { "OFF" },
             p.hpf_cutoff_hz,
+            p.master_gain_db,
             if p.limiter_enabled { "ON" } else { "OFF" },
             p.limiter_threshold_db,
             t.buffer_fill_ms,

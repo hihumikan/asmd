@@ -2,13 +2,19 @@
 # 必要に応じて config.toml にコピーして編集してください（未作成でも初期値で動作します）
 
 [audio]
-# 入力デバイス名の部分一致指定（空欄の場合は DR-07X / TASCAM 系デバイスを優先して自動検出します）
+# メインバイノーラル入力デバイス名の部分一致指定（空欄の場合は DR-07X / TASCAM 系デバイスを優先自動検出）
 input_device = ""
+
+# 第2トーク用ボイスマイク入力デバイス名の部分一致指定（空欄の場合は起動時無効、Web UI のドロップダウンからいつでも選択可能）
+voice_device = ""
 
 # ローカル試聴モード（asmd loopback）で使用する出力デバイス名（空欄で Windows 既定の再生デバイス）
 output_device = ""
 
-# 使用する入力チャンネル番号（0始まり：DR-07X は 0=Left, 1=Right）
+# カスタム効果音・環境音ファイル（.wav / .mp3 / .ogg / .flac）を配置するディレクトリ
+sfx_dir = "sfx"
+
+# メイン入力で使用するチャンネル番号（0始まり：DR-07X は 0=Left, 1=Right）
 left_channel = 0
 right_channel = 1
 
@@ -16,33 +22,58 @@ right_channel = 1
 # ※ TASCAM DR-07X 本体メニューの「USB -> オーディオI/F -> サンプル: 48kHz」に設定するとリサンプル遅延ゼロになります
 preferred_sample_rate = 48000
 
-# 希望するオーディオバッファサイズ（フレーム数：48kHz時 128フレーム ≒ 2.7ms, 256フレーム ≒ 5.3ms）
+# 希望するオーディオバッファサイズ（フレーム数：48kHz時 160フレーム ≒ 3.3ms）
 buffer_frames = 160
 
 # Discord 送信リングバッファの上限（ms）。これを超えると自動で最新位置へクロスフェード追従し遅延蓄積を防ぎます
 max_stream_buffer_ms = 60.0
 
 [dsp]
-# ASMR 入力ゲイン（dB: -24.0 〜 +24.0）
+# --- メイン ASMR バイノーラル / 単一マイク 3D HRTF 切替 ---
 gain_db = 0.0
-
-# L/R チャンネル反転（DR-07X のマイク開閉 A-B / X-Y の向きと左右が逆になっている場合に true）
 swap_lr = false
-
-# 左右音量バランス（-1.0 = 左のみ, 0.0 = 中央原音, +1.0 = 右のみ）
 balance = 0.0
-
-# ステレオ幅（Mid-Side 調整：0.0 = モノラル, 1.0 = 原音バイノーラル, 1.5〜2.0 = 空間広がり強調）
 width = 1.0
-
-# ローカット（ハイパス）フィルタ：空調音・机の振動・吹かれの超低域ノイズを除去
 hpf_enabled = true
 hpf_cutoff_hz = 40.0
+# true にすると TASCAM や 1ch マイクを単一音源化し、360° レーダーで立体定位・自動周回させます（1chマイク接続時は自動ON）
+main_spatial_enabled = false
+# 単一マイク化時のカプセル選択 (0 = L+R合成, 1 = Leftマイクのみ, 2 = Rightマイクのみ)
+main_mono_source = 0
+main_azimuth_deg = 0.0
+main_elevation_deg = 0.0
+main_distance_m = 0.35
+main_orbit_speed = 0.0
 
-# マスター出力ゲイン（dB: -24.0 〜 +12.0）
+# --- 第2 トーク用ボイスマイク (3D HRTF 空間定位 + ノイズゲート) ---
+voice_gain_db = 0.0
+voice_mute = false
+voice_gate_enabled = true
+voice_gate_threshold_db = -42.0
+voice_azimuth_deg = 0.0      # 0=正面, +90=右耳, -90=左耳, ±180=真後ろ
+voice_elevation_deg = 0.0    # -90=下 〜 +90=上
+voice_distance_m = 0.85      # 0.15=耳元15cm極近接 〜 5.0=遠方
+voice_orbit_speed = 0.0      # 自動周回角速度 (度/秒: 0=停止, +25=ゆっくり時計回り)
+
+# --- 環境音 (Ambience) 3D ループトラック ---
+ambience_gain_db = -6.0
+ambience_mute = false
+ambience_azimuth_deg = -45.0
+ambience_elevation_deg = 15.0
+ambience_distance_m = 1.6
+ambience_orbit_speed = 0.0
+
+# --- 効果音 (SFX) 3D トラック ---
+sfx_gain_db = -3.0
+sfx_mute = false
+sfx_loop = false
+sfx_azimuth_deg = 60.0
+sfx_elevation_deg = 0.0
+sfx_distance_m = 0.45
+sfx_orbit_speed = 0.0
+
+# --- マスター出力 & ゼロ遅延耳保護ピークリミッター ---
 master_gain_db = 0.0
-
-# ゼロ遅延ピークリミッター（マイク接触時などの突発音からリスナーの耳を保護）
 limiter_enabled = true
 limiter_threshold_db = -1.0
 

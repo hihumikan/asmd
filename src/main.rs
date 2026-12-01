@@ -23,7 +23,7 @@ use crate::web::server::spawn_web_server;
 #[command(
     name = "asmd",
     version,
-    about = "TASCAM DR-07X 対応 低遅延バイノーラル ASMR Discord Voice Bot"
+    about = "TASCAM DR-07X 対応 360° HRTF & 低遅延バイノーラル ASMR Discord Voice Bot"
 )]
 struct Cli {
     /// 設定ファイル (TOML) のパス
@@ -39,11 +39,15 @@ enum Commands {
     /// 接続されているマイク／オーディオインターフェース一覧と 48kHz 対応状況を診断します
     Devices,
 
-    /// Discord Bot + 低遅延オーディオエンジン + Web ミキサー UI を起動します（デフォルト動作）
+    /// Discord Bot + 3D マルチトラックオーディオエンジン + Web ミキサー UI を起動します（デフォルト動作）
     Run {
-        /// 入力デバイス名の部分一致指定（例: "DR-07X"）
+        /// メイン ASMR 入力デバイス名の部分一致指定（例: "DR-07X"）
         #[arg(short, long)]
         device: Option<String>,
+
+        /// 第2トーク用ボイスマイク名の部分一致指定（省略時は Web UI からいつでも選択可能）
+        #[arg(long)]
+        voice_device: Option<String>,
 
         /// Discord Bot トークン（省略時は .env または環境変数 DISCORD_TOKEN を参照）
         #[arg(long, env = "DISCORD_TOKEN", hide_env_values = true)]
@@ -54,11 +58,15 @@ enum Commands {
         web_bind: Option<String>,
     },
 
-    /// Discord を介さず、マイク入力 → バイノーラルDSP → ヘッドホン出力でローカル試聴します
+    /// Discord を介さず、マイク入力 → 3D HRTF & バイノーラルDSP → ヘッドホン出力でローカル試聴します
     Loopback {
-        /// 入力デバイス名の部分一致指定（例: "DR-07X"）
+        /// メイン ASMR 入力デバイス名の部分一致指定（例: "DR-07X"）
         #[arg(short, long)]
         device: Option<String>,
+
+        /// 第2トーク用ボイスマイク名の部分一致指定（省略時は Web UI から選択可能）
+        #[arg(long)]
+        voice_device: Option<String>,
 
         /// 試聴用ヘッドホン出力デバイス名の部分一致指定（省略時は Windows 既定の再生デバイス）
         #[arg(short, long)]
@@ -74,8 +82,8 @@ enum Commands {
 async fn main() -> Result<()> {
     let _ = dotenvy::dotenv();
 
-    let env_filter =
-        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("asmd=info,songbird=warn,serenity=warn"));
+    let env_filter = EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| EnvFilter::new("asmd=info,songbird=warn,serenity=warn"));
     tracing_subscriber::fmt()
         .with_env_filter(env_filter)
         .with_target(false)
@@ -90,11 +98,15 @@ async fn main() -> Result<()> {
         }
         Some(Commands::Loopback {
             device,
+            voice_device,
             output_device,
             web_bind,
         }) => {
             if let Some(d) = device {
                 cfg.audio.input_device = d;
+            }
+            if let Some(vd) = voice_device {
+                cfg.audio.voice_device = vd;
             }
             if let Some(o) = output_device {
                 cfg.audio.output_device = o;
@@ -106,11 +118,15 @@ async fn main() -> Result<()> {
         }
         Some(Commands::Run {
             device,
+            voice_device,
             token,
             web_bind,
         }) => {
             if let Some(d) = device {
                 cfg.audio.input_device = d;
+            }
+            if let Some(vd) = voice_device {
+                cfg.audio.voice_device = vd;
             }
             if let Some(w) = web_bind {
                 cfg.web.bind_addr = w;
@@ -132,16 +148,28 @@ async fn run_loopback_mode(cfg: AppConfig) -> Result<()> {
         cfg.audio.max_stream_buffer_ms,
     ));
 
-    let (_capture_guard, hub) =
-        start_capture_engine(cfg.audio.clone(), "loopback".to_string(), Arc::clone(&params))?;
+    let session = start_capture_engine(
+        cfg.audio.clone(),
+        "loopback".to_string(),
+        Arc::clone(&params),
+    )?;
 
-    let _loopback_guard = start_loopback_output(cfg.audio.output_device.clone(), hub)?;
+    let _loopback_guard = start_loopback_output(cfg.audio.output_device.clone(), Arc::clone(&session.hub))?;
 
-    spawn_web_server(cfg.web.bind_addr.clone(), Arc::clone(&params)).await?;
+    spawn_web_server(
+        cfg.web.bind_addr.clone(),
+        Arc::clone(&params),
+        Arc::clone(&session.voice_ctrl),
+        Arc::clone(&session.sfx_ctrl),
+    )
+    .await?;
 
     tracing::info!("============================================================");
-    tracing::info!("🎧 ローカル試聴 (Loopback) モード稼働中！");
-    tracing::info!("🌐 ブラウザで http://{} を開くとリアルタイム調整できます", cfg.web.bind_addr);
+    tracing::info!("🎧 ローカル試聴 (Loopback + 360° HRTF) モード稼働中！");
+    tracing::info!(
+        "🌐 ブラウザで http://{} を開くと 360° レーダー & ミキサーを操作できます",
+        cfg.web.bind_addr
+    );
     tracing::info!("⚠️ スピーカーから音を出すとハウリングするため、必ずヘッドホン／イヤホンをご使用ください");
     tracing::info!("終了するには Ctrl+C を押してください");
     tracing::info!("============================================================");
@@ -160,7 +188,7 @@ async fn run_bot_mode(cfg: AppConfig, token_opt: Option<String>) -> Result<()> {
         bail!(
             "DISCORD_TOKEN が設定されていません。\n\
              1) `.env.example` を `.env` にコピーし、Discord Developer Portal で取得した Bot トークンを設定してください。\n\
-             2) Discord に繋ぐ前に TASCAM DR-07X の認識・音質テストを行う場合は:\n\
+             2) Discord に繋ぐ前に TASCAM DR-07X や 360° HRTF の試聴テストを行う場合は:\n\
                 - デバイス一覧確認: `asmd.exe devices`\n\
                 - ヘッドホンローカル試聴: `asmd.exe loopback`"
         );
@@ -171,16 +199,35 @@ async fn run_bot_mode(cfg: AppConfig, token_opt: Option<String>) -> Result<()> {
         cfg.audio.max_stream_buffer_ms,
     ));
 
-    let (_capture_guard, hub) =
-        start_capture_engine(cfg.audio.clone(), "discord".to_string(), Arc::clone(&params))?;
+    let session = start_capture_engine(
+        cfg.audio.clone(),
+        "discord".to_string(),
+        Arc::clone(&params),
+    )?;
 
-    spawn_web_server(cfg.web.bind_addr.clone(), Arc::clone(&params)).await?;
+    spawn_web_server(
+        cfg.web.bind_addr.clone(),
+        Arc::clone(&params),
+        Arc::clone(&session.voice_ctrl),
+        Arc::clone(&session.sfx_ctrl),
+    )
+    .await?;
 
     tracing::info!("============================================================");
-    tracing::info!("🚀 ASMD 起動完了 — Discord VC で `/join` を実行すると配信開始します");
-    tracing::info!("🌐 Web ミキサー UI: http://{}", cfg.web.bind_addr);
+    tracing::info!("🚀 ASMD Phase 2 起動完了 — Discord VC で `/join` を実行すると配信開始します");
+    tracing::info!(
+        "🌐 360° 空間レーダー & Web ミキサー UI: http://{}",
+        cfg.web.bind_addr
+    );
     tracing::info!("============================================================");
 
-    run_discord_bot(valid_token, cfg.discord, cfg.web, hub, params).await?;
+    run_discord_bot(
+        valid_token,
+        cfg.discord,
+        cfg.web,
+        Arc::clone(&session.hub),
+        params,
+    )
+    .await?;
     Ok(())
 }

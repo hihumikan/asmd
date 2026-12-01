@@ -190,6 +190,21 @@ pub fn print_audio_devices() -> Result<()> {
     Ok(())
 }
 
+/// Web UI のドロップダウン表示用に入力デバイス名一覧を返す
+pub fn list_input_device_names() -> Vec<String> {
+    let host = cpal::default_host();
+    let mut names = Vec::new();
+    if let Ok(iter) = host.input_devices() {
+        for d in iter {
+            let name = device_display_name(&d);
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+    }
+    names
+}
+
 /// 設定名（または TASCAM 自動検出）に基づき入力デバイスを選択する
 pub fn select_input_device(
     host: &cpal::Host,

@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::sync::mpsc;
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
@@ -8,6 +9,8 @@ use cpal::{BufferSize, SampleFormat, StreamConfig};
 
 use crate::audio::device::{choose_best_input_config, select_input_device};
 use crate::audio::hub::{create_audio_hub, AudioConsumerHub, AudioHubProducer};
+use crate::audio::sfx::{create_sfx_engine, SfxController, SfxMixerConsumer};
+use crate::audio::voice::{create_voice_channel, VoiceController, VoiceMixerConsumer};
 use crate::config::AudioConfig;
 use crate::dsp::mixer::RealtimeMixer;
 use crate::dsp::params::{DeviceStatusInfo, SharedParams};
@@ -33,21 +36,35 @@ impl Drop for CaptureEngineHandle {
     }
 }
 
-/// 入力キャプチャ → サンプルレート変換(48kHz) → バイノーラルDSP → リングバッファ送出を開始し、
-/// コンシューマ側ハブ (`Arc<AudioConsumerHub>`) を返す
+/// メインキャプチャエンジンと補助 3D トラックコントローラ群のバンドル
+pub struct CaptureSession {
+    pub _guard: CaptureEngineHandle,
+    pub hub: Arc<AudioConsumerHub>,
+    pub voice_ctrl: Arc<VoiceController>,
+    pub sfx_ctrl: Arc<SfxController>,
+}
+
+type InitPayload = (
+    Arc<AudioConsumerHub>,
+    Arc<VoiceController>,
+    Arc<SfxController>,
+);
+
+/// 入力キャプチャ → サンプルレート変換(48kHz) → マルチトラック3Dミキサー → リングバッファ送出を開始する
 pub fn start_capture_engine(
     audio_cfg: AudioConfig,
     mode_label: String,
     params: Arc<SharedParams>,
-) -> Result<(CaptureEngineHandle, Arc<AudioConsumerHub>)> {
-    let (init_tx, init_rx) = mpsc::sync_channel::<Result<Arc<AudioConsumerHub>>>(1);
+) -> Result<CaptureSession> {
+    let (init_tx, init_rx) = mpsc::sync_channel::<Result<InitPayload>>(1);
     let (stop_tx, stop_rx) = mpsc::channel::<()>();
+    let initial_voice_device = audio_cfg.voice_device.clone();
 
     let worker = thread::Builder::new()
         .name("asmd-capture".to_string())
         .spawn(move || {
             let host = cpal::default_host();
-            let setup_result = (|| -> Result<(cpal::Stream, Arc<AudioConsumerHub>)> {
+            let setup_result = (|| -> Result<(cpal::Stream, InitPayload)> {
                 let (device, dev_name) = select_input_device(&host, &audio_cfg.input_device)?;
                 let chosen = choose_best_input_config(
                     &device,
@@ -59,8 +76,8 @@ pub fn start_capture_engine(
                 let in_channels = chosen.config.channels as usize;
 
                 if in_channels < 2 {
-                    tracing::warn!(
-                        "入力デバイス '{}' がモノラル(1ch)で認識されています！Windows の「サウンドの詳細設定 -> 録音 -> プロパティ -> 詳細」で「2チャンネル、48000 Hz」に設定されているか確認してください。",
+                    tracing::info!(
+                        "モノラル(1ch)マイク '{}' を検出したため、自動的に「単一マイク 360° HRTF モード」を有効化しました（Web UI のレーダーで立体定位できます）",
                         dev_name
                     );
                 }
@@ -87,9 +104,18 @@ pub fn start_capture_engine(
 
                 let left_ch = audio_cfg.left_channel;
                 let right_ch = audio_cfg.right_channel;
+                let sfx_dir = PathBuf::from(&audio_cfg.sfx_dir);
 
                 // 第1試行: 指定の低遅延固定バッファサイズ (Fixed) でオープン
                 let (prod1, hub1) = create_audio_hub(Arc::clone(&params));
+                let (voice_ctrl1, voice_cons1) = create_voice_channel(
+                    Arc::clone(&params),
+                    audio_cfg.preferred_sample_rate,
+                    audio_cfg.buffer_frames,
+                );
+                let (sfx_ctrl1, sfx_cons1) =
+                    create_sfx_engine(sfx_dir.clone(), Arc::clone(&params));
+
                 match build_typed_input_stream(
                     &device,
                     &chosen.config,
@@ -100,6 +126,8 @@ pub fn start_capture_engine(
                     right_ch,
                     Arc::clone(&params),
                     prod1,
+                    voice_cons1,
+                    sfx_cons1,
                 ) {
                     Ok(stream) => {
                         tracing::info!(
@@ -110,7 +138,7 @@ pub fn start_capture_engine(
                             chosen.sample_format,
                             chosen.config.buffer_size
                         );
-                        Ok((stream, hub1))
+                        Ok((stream, (hub1, voice_ctrl1, sfx_ctrl1)))
                     }
                     Err(first_err) => {
                         // 第2試行: ドライバが Fixed を拒否した場合は OS 標準バッファ (Default) へ自動フォールバック
@@ -120,6 +148,14 @@ pub fn start_capture_engine(
                         let mut fallback_cfg = chosen.config.clone();
                         fallback_cfg.buffer_size = BufferSize::Default;
                         let (prod2, hub2) = create_audio_hub(Arc::clone(&params));
+                        let (voice_ctrl2, voice_cons2) = create_voice_channel(
+                            Arc::clone(&params),
+                            audio_cfg.preferred_sample_rate,
+                            audio_cfg.buffer_frames,
+                        );
+                        let (sfx_ctrl2, sfx_cons2) =
+                            create_sfx_engine(sfx_dir, Arc::clone(&params));
+
                         let stream = build_typed_input_stream(
                             &device,
                             &fallback_cfg,
@@ -130,6 +166,8 @@ pub fn start_capture_engine(
                             right_ch,
                             Arc::clone(&params),
                             prod2,
+                            voice_cons2,
+                            sfx_cons2,
                         )?;
                         params.set_device_info(DeviceStatusInfo {
                             host_name: format!("{:?}", host.id()),
@@ -146,19 +184,19 @@ pub fn start_capture_engine(
                             in_channels,
                             chosen.sample_format
                         );
-                        Ok((stream, hub2))
+                        Ok((stream, (hub2, voice_ctrl2, sfx_ctrl2)))
                     }
                 }
             })();
 
             match setup_result {
-                Ok((stream, hub)) => {
+                Ok((stream, payload)) => {
                     if let Err(e) = stream.play() {
                         let _ =
                             init_tx.send(Err(anyhow!("入力ストリームの開始に失敗しました: {e}")));
                         return;
                     }
-                    let _ = init_tx.send(Ok(hub));
+                    let _ = init_tx.send(Ok(payload));
                     // 停止シグナルが来るまでストリームをこの OS スレッド上で維持
                     let _ = stop_rx.recv();
                     drop(stream);
@@ -170,13 +208,26 @@ pub fn start_capture_engine(
         })?;
 
     match init_rx.recv() {
-        Ok(Ok(hub)) => Ok((
-            CaptureEngineHandle {
-                stop_tx: Some(stop_tx),
-                worker: Some(worker),
-            },
-            hub,
-        )),
+        Ok(Ok((hub, voice_ctrl, sfx_ctrl))) => {
+            if !initial_voice_device.trim().is_empty() {
+                if let Err(e) = voice_ctrl.switch_device(&initial_voice_device) {
+                    tracing::warn!(
+                        "初期トーク用マイク '{}' の自動接続をスキップしました: {}（Web UI からいつでも再選択できます）",
+                        initial_voice_device,
+                        e
+                    );
+                }
+            }
+            Ok(CaptureSession {
+                _guard: CaptureEngineHandle {
+                    stop_tx: Some(stop_tx),
+                    worker: Some(worker),
+                },
+                hub,
+                voice_ctrl,
+                sfx_ctrl,
+            })
+        }
         Ok(Err(e)) => {
             let _ = worker.join();
             Err(e)
@@ -208,6 +259,8 @@ impl CallbackPipeline {
         right_ch: usize,
         params: Arc<SharedParams>,
         producer: AudioHubProducer,
+        voice_cons: VoiceMixerConsumer,
+        sfx_cons: SfxMixerConsumer,
     ) -> Self {
         Self {
             in_channels: in_channels.max(1),
@@ -216,7 +269,12 @@ impl CallbackPipeline {
             extracted_stereo: Vec::with_capacity(4096 * 2),
             resampled_48k: Vec::with_capacity(4096 * 2),
             resampler: StereoResampler::new(in_rate, DISCORD_SAMPLE_RATE),
-            mixer: RealtimeMixer::new(DISCORD_SAMPLE_RATE as f32, params),
+            mixer: RealtimeMixer::new_with_aux(
+                DISCORD_SAMPLE_RATE as f32,
+                params,
+                Some(voice_cons),
+                Some(sfx_cons),
+            ),
             producer,
         }
     }
@@ -271,6 +329,8 @@ fn build_typed_input_stream(
     right_ch: usize,
     params: Arc<SharedParams>,
     producer: AudioHubProducer,
+    voice_cons: VoiceMixerConsumer,
+    sfx_cons: SfxMixerConsumer,
 ) -> Result<cpal::Stream> {
     let err_fn = |err| {
         tracing::error!("オーディオ入力ストリームエラー: {err}");
@@ -283,6 +343,8 @@ fn build_typed_input_stream(
         right_ch,
         params,
         producer,
+        voice_cons,
+        sfx_cons,
     );
 
     let stream = match sample_format {

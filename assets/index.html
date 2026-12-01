@@ -3,12 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ASMD — Binaural ASMR Low-Latency Mixer</title>
+  <title>ASMD — 360° HRTF & Binaural Low-Latency Mixer</title>
   <style>
     :root {
-      --bg: #0d1017;
-      --panel: #151a24;
-      --panel-border: #252d3d;
+      --bg: #0b0e14;
+      --panel: #141923;
+      --panel-alt: #19202e;
+      --panel-border: #263042;
       --text: #e6edf3;
       --muted: #8b95a5;
       --accent: #58a6ff;
@@ -16,21 +17,21 @@
       --green: #3fb950;
       --amber: #d29922;
       --red: #f85149;
-      --purple: #a371f7;
+      --purple: #bc8cff;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: "Segoe UI", "Hiragino Sans", "Meiryo", system-ui, sans-serif;
-      background: radial-gradient(circle at top, #141b29 0%, var(--bg) 60%);
+      background: radial-gradient(circle at top, #151e30 0%, var(--bg) 62%);
       color: var(--text);
       min-height: 100vh;
-      padding: 20px;
+      padding: 18px;
       line-height: 1.5;
     }
 
     .container {
-      max-width: 980px;
+      max-width: 1120px;
       margin: 0 auto;
       display: flex;
       flex-direction: column;
@@ -41,7 +42,7 @@
       background: var(--panel);
       border: 1px solid var(--panel-border);
       border-radius: 12px;
-      padding: 16px 20px;
+      padding: 14px 20px;
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
@@ -49,46 +50,35 @@
       gap: 12px;
     }
 
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
+    .brand { display: flex; align-items: center; gap: 12px; }
     .brand-icon {
-      width: 38px;
-      height: 38px;
+      width: 40px;
+      height: 40px;
       border-radius: 10px;
       background: linear-gradient(135deg, #3b82f6, #8b5cf6);
       display: grid;
       place-items: center;
-      font-weight: 800;
-      font-size: 18px;
+      font-size: 20px;
       box-shadow: 0 4px 14px rgba(59, 130, 246, 0.35);
     }
     .brand h1 { font-size: 18px; font-weight: 700; letter-spacing: 0.3px; }
     .brand p { font-size: 12px; color: var(--muted); }
 
-    .badges {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
-    }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .badge {
       font-size: 12px;
       padding: 5px 10px;
       border-radius: 999px;
-      background: #1d2433;
+      background: #1c2333;
       border: 1px solid var(--panel-border);
       color: var(--muted);
       display: inline-flex;
       align-items: center;
       gap: 6px;
     }
-    .badge.ok { color: #7ee787; border-color: rgba(63, 185, 80, 0.4); background: rgba(63, 185, 80, 0.1); }
+    .badge.ok { color: #7ee787; border-color: rgba(63, 185, 80, 0.45); background: rgba(63, 185, 80, 0.12); }
     .badge.warn { color: #f2cc60; border-color: rgba(210, 153, 34, 0.45); background: rgba(210, 153, 34, 0.12); }
     .badge.live { color: #a5d6ff; border-color: rgba(88, 166, 255, 0.45); background: rgba(88, 166, 255, 0.12); }
-
     .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 
     .alert-banner {
@@ -101,13 +91,29 @@
       font-size: 13px;
     }
 
+    .toast {
+      display: none;
+      background: rgba(56, 139, 253, 0.16);
+      border: 1px solid rgba(88, 166, 255, 0.5);
+      color: #cae8ff;
+      padding: 9px 14px;
+      border-radius: 10px;
+      font-size: 12.5px;
+    }
+
     .grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 16px;
     }
-    @media (max-width: 780px) {
-      .grid { grid-template-columns: 1fr; }
+    .radar-layout {
+      display: grid;
+      grid-template-columns: 370px 1fr;
+      gap: 20px;
+      align-items: stretch;
+    }
+    @media (max-width: 880px) {
+      .grid, .radar-layout { grid-template-columns: 1fr; }
     }
 
     .card {
@@ -117,7 +123,7 @@
       padding: 18px 20px;
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 14px;
     }
     .card-full { grid-column: 1 / -1; }
 
@@ -125,6 +131,8 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
       border-bottom: 1px solid rgba(255,255,255,0.06);
       padding-bottom: 10px;
     }
@@ -132,18 +140,25 @@
     .card-sub { font-size: 12px; color: var(--muted); }
 
     /* メータースタイル */
-    .meter-group { display: flex; flex-direction: column; gap: 10px; }
+    .meter-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px 22px;
+    }
+    @media (max-width: 760px) { .meter-grid { grid-template-columns: 1fr; } }
+
+    .meter-group { display: flex; flex-direction: column; gap: 8px; }
     .meter-row {
       display: grid;
-      grid-template-columns: 76px 1fr 56px;
+      grid-template-columns: 82px 1fr 62px;
       align-items: center;
       gap: 10px;
       font-size: 12px;
     }
-    .meter-label { color: var(--muted); font-weight: 600; }
+    .meter-label { color: var(--muted); font-weight: 600; white-space: nowrap; }
     .meter-track {
-      height: 14px;
-      background: #0b0e14;
+      height: 13px;
+      background: #090c12;
       border: 1px solid #222938;
       border-radius: 7px;
       position: relative;
@@ -156,9 +171,10 @@
       background: linear-gradient(90deg, #2ea043 0%, #3fb950 65%, #d29922 85%, #f85149 100%);
       transition: width 45ms linear;
     }
-    .meter-fill.gr {
-      background: linear-gradient(90deg, #f0883e, #f85149);
-    }
+    .meter-fill.voice { background: linear-gradient(90deg, #1f6feb, #58a6ff 75%, #f2cc60 100%); }
+    .meter-fill.sfx { background: linear-gradient(90deg, #8957e5, #bc8cff 80%, #ff7b72 100%); }
+    .meter-fill.gr { background: linear-gradient(90deg, #f0883e, #f85149); }
+
     .meter-peak-tick {
       position: absolute;
       top: 0;
@@ -172,40 +188,112 @@
       text-align: right;
       font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
       color: #adbac7;
-      font-size: 12px;
+      font-size: 11.5px;
     }
 
     .telemetry-strip {
       display: flex;
       flex-wrap: wrap;
       gap: 16px;
-      padding-top: 6px;
+      padding-top: 8px;
       border-top: 1px solid rgba(255,255,255,0.05);
       font-size: 12px;
       color: var(--muted);
     }
     .telemetry-strip strong { color: var(--text); font-family: ui-monospace, monospace; }
 
-    /* トグル・アクションボタン */
-    .btn-row { display: flex; flex-wrap: wrap; gap: 10px; }
-    button {
-      cursor: pointer;
+    /* 360° レーダーキャンバス */
+    .radar-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+    #radarCanvas {
+      width: 340px;
+      height: 340px;
+      max-width: 100%;
+      aspect-ratio: 1 / 1;
+      border-radius: 50%;
+      background: radial-gradient(circle, #162033 0%, #0d121d 72%, #090c13 100%);
+      border: 1px solid #2d3a52;
+      box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.65), 0 4px 20px rgba(0, 0, 0, 0.35);
+      cursor: grab;
+      touch-action: none;
+    }
+    #radarCanvas:active { cursor: grabbing; }
+    .radar-legend {
+      display: flex;
+      gap: 12px;
+      font-size: 12px;
+      color: var(--muted);
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+    .legend-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+
+    /* タブ・ボタン・フォーム */
+    .tab-bar {
+      display: flex;
+      gap: 8px;
+      background: #0d1119;
+      padding: 5px;
+      border-radius: 10px;
+      border: 1px solid #222b3a;
+    }
+    .tab-btn {
+      flex: 1;
+      padding: 8px 10px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .tab-btn.active-main { background: rgba(240, 136, 62, 0.2); border-color: #f0883e; color: #ffca85; }
+    .tab-btn.active-voice { background: rgba(88, 166, 255, 0.16); border-color: #58a6ff; color: #a5d6ff; }
+    .tab-btn.active-ambience { background: rgba(63, 185, 80, 0.16); border-color: #3fb950; color: #7ee787; }
+    .tab-btn.active-sfx { background: rgba(188, 140, 255, 0.16); border-color: #bc8cff; color: #e2c5ff; }
+
+    .mode-box {
+      background: #0f141f;
+      border: 1px solid #283449;
+      border-radius: 9px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    button.active-spatial {
+      background: rgba(240, 136, 62, 0.22);
+      border-color: #f0883e;
+      color: #ffca85;
+      box-shadow: 0 0 14px rgba(240, 136, 62, 0.22);
+    }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button, select {
       font-family: inherit;
       font-size: 13px;
       font-weight: 600;
-      padding: 9px 14px;
+      padding: 8px 13px;
       border-radius: 8px;
       border: 1px solid var(--panel-border);
-      background: #1d2433;
+      background: #1c2333;
       color: var(--text);
-      transition: all 0.15s ease;
+      transition: all 0.14s ease;
     }
-    button:hover { border-color: #445168; background: #242d40; }
+    button { cursor: pointer; }
+    button:hover { border-color: #485770; background: #242e42; }
+    select { flex: 1; min-width: 180px; outline: none; cursor: pointer; }
+    select:focus { border-color: var(--accent); }
+
     button.active-mute {
       background: rgba(248, 81, 73, 0.22);
       border-color: var(--red);
       color: #ff7b72;
-      box-shadow: 0 0 12px rgba(248, 81, 73, 0.25);
     }
     button.active-toggle {
       background: var(--accent-glow);
@@ -213,14 +301,19 @@
       color: #a5d6ff;
     }
     button.small-chip {
-      font-size: 11px;
-      padding: 4px 9px;
+      font-size: 11.5px;
+      padding: 5px 9px;
       border-radius: 6px;
-      color: var(--muted);
+      color: #b6c2cf;
     }
+    button.play-amb { border-color: rgba(63, 185, 80, 0.45); color: #7ee787; background: rgba(63, 185, 80, 0.1); }
+    button.play-amb:hover { background: rgba(63, 185, 80, 0.22); }
+    button.play-sfx { border-color: rgba(188, 140, 255, 0.45); color: #d2a8ff; background: rgba(188, 140, 255, 0.1); }
+    button.play-sfx:hover { background: rgba(188, 140, 255, 0.22); }
+    button.stop-btn { border-color: rgba(248, 81, 73, 0.4); color: #ffa198; }
 
     /* スライダーコントロール */
-    .control { display: flex; flex-direction: column; gap: 6px; }
+    .control { display: flex; flex-direction: column; gap: 5px; }
     .control-top {
       display: flex;
       justify-content: space-between;
@@ -230,7 +323,7 @@
     .control-name { font-weight: 600; color: #d0d7de; }
     .control-readout {
       font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-      font-size: 13px;
+      font-size: 12.5px;
       color: var(--accent);
       font-weight: 600;
     }
@@ -241,7 +334,7 @@
       appearance: none;
       width: 100%;
       height: 6px;
-      background: #0b0e14;
+      background: #0a0d13;
       border: 1px solid #262f40;
       border-radius: 999px;
       outline: none;
@@ -249,13 +342,60 @@
     input[type="range"]::-webkit-slider-thumb {
       -webkit-appearance: none;
       appearance: none;
-      width: 18px;
-      height: 18px;
+      width: 17px;
+      height: 17px;
       border-radius: 50%;
       background: var(--accent);
       border: 2px solid #ffffff;
       cursor: pointer;
       box-shadow: 0 2px 6px rgba(0,0,0,0.45);
+    }
+
+    /* サウンドパッドリスト & ドロップゾーン */
+    .clip-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      max-height: 230px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .clip-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 11px;
+      background: var(--panel-alt);
+      border: 1px solid #253043;
+      border-radius: 8px;
+      font-size: 12.5px;
+    }
+    .clip-item.playing {
+      border-color: var(--green);
+      box-shadow: inset 0 0 0 1px rgba(63, 185, 80, 0.25);
+    }
+    .clip-meta { display: flex; flex-direction: column; min-width: 0; }
+    .clip-name { font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .clip-dur { font-size: 11px; color: var(--muted); }
+    .clip-actions { display: flex; gap: 6px; flex-shrink: 0; }
+    .clip-actions button { padding: 5px 9px; font-size: 11.5px; }
+
+    .dropzone {
+      border: 1.5px dashed #35445e;
+      border-radius: 9px;
+      padding: 12px;
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+      background: rgba(13, 18, 28, 0.55);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--accent);
+      color: #cae8ff;
+      background: rgba(88, 166, 255, 0.09);
     }
 
     footer {
@@ -272,8 +412,8 @@
       <div class="brand">
         <div class="brand-icon">🎧</div>
         <div>
-          <h1>ASMD Binaural Mixer</h1>
-          <p>TASCAM DR-07X Optimized • 48kHz Stereo • Discord DAVE E2EE</p>
+          <h1>ASMD 360° Spatial & Binaural Mixer</h1>
+          <p>TASCAM DR-07X + 3D HRTF Multi-Track • 48kHz Stereo • Discord DAVE E2EE</p>
         </div>
       </div>
       <div class="badges">
@@ -284,68 +424,256 @@
     </header>
 
     <div id="rateWarning" class="alert-banner"></div>
+    <div id="toastMsg" class="toast"></div>
 
     <!-- リアルタイムメーター -->
     <section class="card card-full">
       <div class="card-header">
-        <span class="card-title">リアルタイム ステレオレベル & 遅延モニター</span>
-        <span class="card-sub">左マイク・右マイクを軽くタップして L/R の分離と向きを確認できます</span>
+        <span class="card-title">リアルタイム マルチトラックレベル & 低遅延モニター</span>
+        <span class="card-sub">ASMR 2ch + トーク用 Voice + 3D 環境音 / 効果音 → マスターリミッター出力</span>
       </div>
 
-      <div class="meter-group">
-        <div class="meter-row">
-          <span class="meter-label">IN Left</span>
-          <div class="meter-track"><div id="inPeakL" class="meter-fill"></div></div>
-          <span id="inValL" class="meter-val">-∞ dB</span>
-        </div>
-        <div class="meter-row">
-          <span class="meter-label">IN Right</span>
-          <div class="meter-track"><div id="inPeakR" class="meter-fill"></div></div>
-          <span id="inValR" class="meter-val">-∞ dB</span>
-        </div>
-        <div class="meter-row" style="margin-top: 4px;">
-          <span class="meter-label">OUT Left</span>
-          <div class="meter-track">
-            <div id="outRmsL" class="meter-fill"></div>
-            <div id="outTickL" class="meter-peak-tick"></div>
+      <div class="meter-grid">
+        <div class="meter-group">
+          <div class="meter-row">
+            <span class="meter-label">ASMR Left</span>
+            <div class="meter-track"><div id="inPeakL" class="meter-fill"></div></div>
+            <span id="inValL" class="meter-val">-∞ dB</span>
           </div>
-          <span id="outValL" class="meter-val">-∞ dB</span>
-        </div>
-        <div class="meter-row">
-          <span class="meter-label">OUT Right</span>
-          <div class="meter-track">
-            <div id="outRmsR" class="meter-fill"></div>
-            <div id="outTickR" class="meter-peak-tick"></div>
+          <div class="meter-row">
+            <span class="meter-label">ASMR Right</span>
+            <div class="meter-track"><div id="inPeakR" class="meter-fill"></div></div>
+            <span id="inValR" class="meter-val">-∞ dB</span>
           </div>
-          <span id="outValR" class="meter-val">-∞ dB</span>
+          <div class="meter-row">
+            <span class="meter-label">🎤 Voice</span>
+            <div class="meter-track"><div id="voicePeakBar" class="meter-fill voice"></div></div>
+            <span id="voiceGateBadge" class="meter-val">OFF</span>
+          </div>
+          <div class="meter-row">
+            <span class="meter-label">🌿/✨ 3D SFX</span>
+            <div class="meter-track"><div id="sfxPeakBar" class="meter-fill sfx"></div></div>
+            <span id="sfxStateVal" class="meter-val">待機中</span>
+          </div>
         </div>
-        <div class="meter-row">
-          <span class="meter-label">Limiter GR</span>
-          <div class="meter-track"><div id="grBar" class="meter-fill gr"></div></div>
-          <span id="grVal" class="meter-val">0.0 dB</span>
+
+        <div class="meter-group">
+          <div class="meter-row">
+            <span class="meter-label">OUT Left</span>
+            <div class="meter-track">
+              <div id="outRmsL" class="meter-fill"></div>
+              <div id="outTickL" class="meter-peak-tick"></div>
+            </div>
+            <span id="outValL" class="meter-val">-∞ dB</span>
+          </div>
+          <div class="meter-row">
+            <span class="meter-label">OUT Right</span>
+            <div class="meter-track">
+              <div id="outRmsR" class="meter-fill"></div>
+              <div id="outTickR" class="meter-peak-tick"></div>
+            </div>
+            <span id="outValR" class="meter-val">-∞ dB</span>
+          </div>
+          <div class="meter-row">
+            <span class="meter-label">Limiter GR</span>
+            <div class="meter-track"><div id="grBar" class="meter-fill gr"></div></div>
+            <span id="grVal" class="meter-val">0.0 dB</span>
+          </div>
         </div>
       </div>
 
       <div class="telemetry-strip">
-        <span>送信リングバッファ: <strong id="bufFill">0.0 ms</strong> / 上限 <strong id="bufMax">60 ms</strong></span>
-        <span>ドリフト自動追従: <strong id="driftCount">0</strong> 回</span>
-        <span>サンプルレート: <strong id="srText">-</strong></span>
+        <span>送信バッファ: <strong id="bufFill">0.0 ms</strong> / 上限 <strong id="bufMax">60 ms</strong></span>
+        <span>ドリフト追従: <strong id="driftCount">0</strong> 回</span>
+        <span>メイン入力: <strong id="srText">-</strong></span>
       </div>
     </section>
 
+    <!-- Phase 2 メイン目玉：360° HRTF レーダー操作盤 -->
+    <section class="card card-full">
+      <div class="card-header">
+        <span class="card-title">🧭 360° HRTF 3D 空間定位レーダー (ITD / 近接ILD / 頭部シャドウ / 自動周回)</span>
+        <span class="card-sub">レーダー上のアイコンをドラッグすると、耳元15cmのささやき〜背後・周囲360°へリアルタイム移動します</span>
+      </div>
+
+      <div class="radar-layout">
+        <div class="radar-wrap">
+          <canvas id="radarCanvas" width="340" height="340"></canvas>
+          <div class="radar-legend">
+            <span class="legend-item"><span class="legend-dot" style="background:#f0883e"></span>🎙 Main (TASCAM/1ch)</span>
+            <span class="legend-item"><span class="legend-dot" style="background:#58a6ff"></span>🎤 Sub Voice</span>
+            <span class="legend-item"><span class="legend-dot" style="background:#3fb950"></span>🌿 Ambience</span>
+            <span class="legend-item"><span class="legend-dot" style="background:#bc8cff"></span>✨ SFX</span>
+          </div>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:13px; justify-content:space-between;">
+          <div>
+            <p class="control-hint" style="margin-bottom:6px;">調整する 3D 音源トラックを選択（レーダー上のアイコンを直接ドラッグしても切り替わります）：</p>
+            <div class="tab-bar">
+              <button id="tabMain" type="button" class="tab-btn active-main">🎙 Main (TASCAM/1ch)</button>
+              <button id="tabVoice" type="button" class="tab-btn">🎤 Sub Voice</button>
+              <button id="tabAmbience" type="button" class="tab-btn">🌿 Ambience</button>
+              <button id="tabSfx" type="button" class="tab-btn">✨ SFX</button>
+            </div>
+          </div>
+
+          <div id="main3dModePanel" class="mode-box">
+            <div class="btn-row">
+              <button id="btnMainSpatial" type="button">🧭 単一マイク 3D HRTF モード: OFF (生2chステレオ中)</button>
+              <select id="selMainMonoSrc" title="TASCAM 2ch入力時にどのマイクカプセルを単一音源として使うか選択します">
+                <option value="0">カプセル選択: L+R 合成 (1chマイク / 全体収音)</option>
+                <option value="1">カプセル選択: Left (左マイク単体のみ使用)</option>
+                <option value="2">カプセル選択: Right (右マイク単体のみ使用)</option>
+              </select>
+            </div>
+            <span class="control-hint">💡 今の TASCAM や 1ch マイクを単一マイク化して 360° 自由に動かせます（レーダーの <strong>Main</strong> ピンをドラッグすると自動で ON になります）。</span>
+          </div>
+
+          <div class="btn-row">
+            <button class="small-chip" data-pos-preset="-90,0,0.18">👈 左耳元極近接 (18cm)</button>
+            <button class="small-chip" data-pos-preset="90,0,0.18">👉 右耳元極近接 (18cm)</button>
+            <button class="small-chip" data-pos-preset="0,0,0.90">⬆️ 正面トーク (90cm)</button>
+            <button class="small-chip" data-pos-preset="180,0,0.45">⬇️ 真後ろささやき (45cm)</button>
+          </div>
+
+          <div class="control">
+            <div class="control-top">
+              <span class="control-name">水平角 (Azimuth: 左 -90° / 正面 0° / 右 +90° / 背後 ±180°)</span>
+              <span id="lbl3dAz" class="control-readout">0°</span>
+            </div>
+            <input id="rng3dAz" type="range" min="-180" max="180" step="1" value="0" />
+          </div>
+
+          <div class="control">
+            <div class="control-top">
+              <span class="control-name">距離 (Distance: 0.15m 耳元近接 〜 5.0m 遠方)</span>
+              <span id="lbl3dDist" class="control-readout">0.85 m</span>
+            </div>
+            <input id="rng3dDist" type="range" min="0.15" max="5.0" step="0.02" value="0.85" />
+          </div>
+
+          <div class="control">
+            <div class="control-top">
+              <span class="control-name">仰角 (Elevation: 下 -90° 〜 水平 0° 〜 頭上 +90°)</span>
+              <span id="lbl3dEl" class="control-readout">0°</span>
+            </div>
+            <input id="rng3dEl" type="range" min="-90" max="90" step="1" value="0" />
+          </div>
+
+          <div class="control">
+            <div class="control-top">
+              <span class="control-name">自動周回 Orbit スピード (頭の周囲を自動回転)</span>
+              <span id="lbl3dOrbit" class="control-readout">停止 (0°/s)</span>
+            </div>
+            <input id="rng3dOrbit" type="range" min="-120" max="120" step="1" value="0" />
+            <div class="btn-row">
+              <button class="small-chip" data-orbit-preset="-30">↺ 反時計 (-30°/s)</button>
+              <button class="small-chip" data-orbit-preset="0">⏹ 周回停止 (その場で固定)</button>
+              <button class="small-chip" data-orbit-preset="25">↻ ゆっくり周回 (+25°/s)</button>
+              <button class="small-chip" data-orbit-preset="60">↻ 高速周回 (+60°/s)</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 第2ボイスマイク & SFX サウンドパッド -->
     <div class="grid">
-      <!-- 左カラム：バイノーラル入力・空間幅調整 -->
+      <!-- 左：第2トーク用マイクトラック -->
       <section class="card">
         <div class="card-header">
-          <span class="card-title">TASCAM バイノーラル調整</span>
+          <span class="card-title">🎤 第2 トーク用ボイスマイク</span>
+          <span class="card-sub">Voice Sub-Mic + Noise Gate</span>
+        </div>
+
+        <div class="control">
+          <span class="control-name" style="font-size:12.5px;">サブマイク入力デバイス選択（DR-07X と別マイクを同時ミックス）</span>
+          <div class="btn-row">
+            <select id="selVoiceDevice">
+              <option value="">（無効 — トーク用サブマイクを使用しない）</option>
+            </select>
+            <button id="btnRefreshDevices" type="button" title="接続マイク一覧を再取得">🔄 更新</button>
+          </div>
+          <span class="control-hint">ヘッドセットやPCマイクを選ぶと、無音時のサーッというノイズを自動カットして 3D 空間上の好きな位置から声を届けられます。</span>
+        </div>
+
+        <div class="btn-row">
+          <button id="btnVoiceMute" type="button">🔊 ボイス出力 (ON)</button>
+          <button id="btnVoiceGate" type="button" class="active-toggle">ノイズゲート: ON</button>
+        </div>
+
+        <div class="control">
+          <div class="control-top">
+            <span class="control-name">トークマイク音量 (Voice Gain)</span>
+            <span id="lblVoiceGain" class="control-readout">0.0 dB</span>
+          </div>
+          <input id="rngVoiceGain" type="range" min="-24" max="24" step="0.5" value="0" />
+        </div>
+
+        <div class="control">
+          <div class="control-top">
+            <span class="control-name">ノイズゲートしきい値 (無音時の環境ノイズ遮断)</span>
+            <span id="lblVoiceGate" class="control-readout">-42.0 dB</span>
+          </div>
+          <input id="rngVoiceGate" type="range" min="-65" max="-15" step="0.5" value="-42" />
+          <span class="control-hint">喋っていないときに上の「🎤 Voice」メーター横が <code>CLOSED</code> になり、話し始めると即 <code>OPEN</code> になる値に調整します。</span>
+        </div>
+      </section>
+
+      <!-- 右：環境音・効果音 3D サウンドパッド -->
+      <section class="card">
+        <div class="card-header">
+          <span class="card-title">🌿 / ✨ 3D 環境音・効果音パッド</span>
+          <span class="card-sub">Ambience Loop & One-Shot SFX</span>
+        </div>
+
+        <div class="btn-row">
+          <button id="btnStopAmbience" type="button" class="stop-btn">⏹ 環境音 停止</button>
+          <button id="btnStopSfx" type="button" class="stop-btn">⏹ SFX 停止</button>
+          <button id="btnSfxLoop" type="button">🔁 SFX ループ: OFF</button>
+          <button id="btnRescanSfx" type="button" class="small-chip" style="margin-left:auto;">📂 sfx/ 再読込</button>
+        </div>
+
+        <div id="clipList" class="clip-list"></div>
+
+        <div id="sfxDropzone" class="dropzone">
+          📥 ここに <strong>.wav / .mp3 / .ogg / .flac</strong> ファイルをドラッグ＆ドロップ（またはクリックして選択）すると即座に 3D 音源として追加できます
+          <input id="sfxFileInput" type="file" accept=".wav,.mp3,.ogg,.flac,audio/*" style="display:none;" />
+        </div>
+
+        <div class="grid" style="gap:10px;">
+          <div class="control">
+            <div class="control-top">
+              <span class="control-name">🌿 環境音ゲイン</span>
+              <span id="lblAmbGain" class="control-readout">-6.0 dB</span>
+            </div>
+            <input id="rngAmbGain" type="range" min="-36" max="12" step="0.5" value="-6" />
+          </div>
+          <div class="control">
+            <div class="control-top">
+              <span class="control-name">✨ SFX ゲイン</span>
+              <span id="lblSfxGain" class="control-readout">-3.0 dB</span>
+            </div>
+            <input id="rngSfxGain" type="range" min="-36" max="12" step="0.5" value="-3" />
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Phase 1 メイン TASCAM ストリップ & マスターリミッター -->
+    <div class="grid">
+      <section class="card">
+        <div class="card-header">
+          <span class="card-title">🎙 TASCAM メインバイノーラル調整</span>
           <span class="card-sub">ASMR Stereo Strip</span>
         </div>
 
         <div class="btn-row">
-          <button id="btnMute" type="button">🔇 ミュート (OFF)</button>
+          <button id="btnMute" type="button">🔊 ASMR ミュート (OFF)</button>
           <button id="btnSwapLr" type="button">⇄ L/R 左右反転 (OFF)</button>
+          <button id="btnMainSpatialSub" type="button">🧭 単一マイク 3D: OFF</button>
         </div>
-        <p class="control-hint">※ DR-07X の可動マイク（A-B外向き / X-Y交差）の向きと実際の左右が逆のとき「L/R 左右反転」で即座に補正できます。</p>
 
         <div class="control">
           <div class="control-top">
@@ -382,10 +710,9 @@
         </div>
       </section>
 
-      <!-- 右カラム：ローカット＆マスター保護リミッター -->
       <section class="card">
         <div class="card-header">
-          <span class="card-title">ローカット & マスター耳保護</span>
+          <span class="card-title">🛡️ ローカット & マスター耳保護</span>
           <span class="card-sub">Filter & Safety Limiter</span>
         </div>
 
@@ -396,16 +723,15 @@
 
         <div class="control">
           <div class="control-top">
-            <span class="control-name">ローカット周波数 (空調・吹かれ除去)</span>
+            <span class="control-name">ASMR ローカット周波数 (空調・吹かれ除去)</span>
             <span id="lblHpf" class="control-readout">40 Hz</span>
           </div>
           <input id="rngHpf" type="range" min="20" max="250" step="5" value="40" />
-          <span class="control-hint">40〜80Hz に設定すると、声や耳かきの質感を損なわずにエアコン音や机の振動ノイズを抑えられます。</span>
         </div>
 
         <div class="control">
           <div class="control-top">
-            <span class="control-name">マスター出力音量</span>
+            <span class="control-name">マスター最終出力音量</span>
             <span id="lblMaster" class="control-readout">0.0 dB</span>
           </div>
           <input id="rngMaster" type="range" min="-24" max="12" step="0.5" value="0" />
@@ -417,17 +743,17 @@
             <span id="lblLimiter" class="control-readout">-1.0 dBFS</span>
           </div>
           <input id="rngLimiter" type="range" min="-15" max="-0.1" step="0.1" value="-1.0" />
-          <span class="control-hint">遅延ゼロ・左右リンク方式のため、マイク接触時の突発音をバイノーラル定位を崩さずに自動抑制します。</span>
+          <span class="control-hint">全トラック合算後の最終波形を遅延ゼロ・左右リンクで保護し、音割れを完全に防ぎます。</span>
         </div>
 
-        <div class="btn-row" style="margin-top: auto; padding-top: 8px;">
+        <div class="btn-row" style="margin-top: auto; padding-top: 6px;">
           <button id="btnReset" type="button">↺ 全パラメータを初期値に戻す</button>
         </div>
       </section>
     </div>
 
     <footer>
-      ASMD Phase 1 MVP — スライダーをダブルクリックすると規定値にリセットされます。
+      ASMD Phase 2 — 360° HRTF Spatial Audio & Multi-Track Mixer • スライダーをダブルクリックすると規定値にリセットされます。
     </footer>
   </div>
 
@@ -435,6 +761,11 @@
     (() => {
       const el = (id) => document.getElementById(id);
       let ws = null;
+      let selected3dTrack = "main"; // "main" | "voice" | "ambience" | "sfx"
+      let sliderDragging = false;
+      let radarDraggingTrack = null;
+      let sfxClips = [];
+
       let state = {
         gain_db: 0.0,
         mute: false,
@@ -443,18 +774,76 @@
         width: 1.0,
         hpf_enabled: true,
         hpf_cutoff_hz: 40.0,
+        main_spatial_enabled: false,
+        main_mono_source: 0,
+        main_azimuth_deg: 0.0,
+        main_elevation_deg: 0.0,
+        main_distance_m: 0.35,
+        main_orbit_speed: 0.0,
+
+        voice_gain_db: 0.0,
+        voice_mute: false,
+        voice_gate_enabled: true,
+        voice_gate_threshold_db: -42.0,
+        voice_azimuth_deg: 0.0,
+        voice_elevation_deg: 0.0,
+        voice_distance_m: 0.85,
+        voice_orbit_speed: 0.0,
+
+        ambience_gain_db: -6.0,
+        ambience_mute: false,
+        ambience_azimuth_deg: -45.0,
+        ambience_elevation_deg: 15.0,
+        ambience_distance_m: 1.6,
+        ambience_orbit_speed: 0.0,
+
+        sfx_gain_db: -3.0,
+        sfx_mute: false,
+        sfx_loop: false,
+        sfx_azimuth_deg: 60.0,
+        sfx_elevation_deg: 0.0,
+        sfx_distance_m: 0.45,
+        sfx_orbit_speed: 0.0,
+
         master_gain_db: 0.0,
         limiter_enabled: true,
         limiter_threshold_db: -1.0,
       };
-      let dragging = false;
+
+      let telem = {
+        input_peak_l: 0.0,
+        input_peak_r: 0.0,
+        main_effective_az: 0.0,
+        voice_connected: false,
+        voice_device_name: "",
+        voice_peak: 0.0,
+        voice_gate_open: false,
+        voice_effective_az: 0.0,
+        ambience_playing: false,
+        active_ambience_id: "",
+        ambience_peak: 0.0,
+        ambience_effective_az: -45.0,
+        sfx_playing: false,
+        active_sfx_id: "",
+        sfx_peak: 0.0,
+        sfx_effective_az: 60.0,
+      };
+
+      function showToast(text, isError = false) {
+        const box = el("toastMsg");
+        box.textContent = text;
+        box.style.display = "block";
+        box.style.borderColor = isError ? "rgba(248, 81, 73, 0.6)" : "rgba(88, 166, 255, 0.5)";
+        box.style.color = isError ? "#ffa198" : "#cae8ff";
+        clearTimeout(box._timer);
+        box._timer = setTimeout(() => { box.style.display = "none"; }, 4000);
+      }
 
       function linToDb(lin) {
         if (!lin || lin <= 0.00001) return -100.0;
         return 20.0 * Math.log10(lin);
       }
 
-      // -60dB 〜 0dB を 0% 〜 100% にマッピング
       function dbToPercent(db) {
         const clamped = Math.max(-60.0, Math.min(0.0, db));
         return ((clamped + 60.0) / 60.0) * 100.0;
@@ -465,16 +854,90 @@
         return db <= -59.5 ? "-∞ dB" : `${db.toFixed(1)} dB`;
       }
 
+      function getTrack3dFields(track) {
+        if (track === "main") {
+          return {
+            az: state.main_azimuth_deg,
+            effAz: Math.abs(state.main_orbit_speed) > 0.05 ? telem.main_effective_az : state.main_azimuth_deg,
+            el: state.main_elevation_deg,
+            dist: state.main_distance_m,
+            orbit: state.main_orbit_speed,
+          };
+        } else if (track === "voice") {
+          return {
+            az: state.voice_azimuth_deg,
+            effAz: Math.abs(state.voice_orbit_speed) > 0.05 ? telem.voice_effective_az : state.voice_azimuth_deg,
+            el: state.voice_elevation_deg,
+            dist: state.voice_distance_m,
+            orbit: state.voice_orbit_speed,
+          };
+        } else if (track === "ambience") {
+          return {
+            az: state.ambience_azimuth_deg,
+            effAz: Math.abs(state.ambience_orbit_speed) > 0.05 ? telem.ambience_effective_az : state.ambience_azimuth_deg,
+            el: state.ambience_elevation_deg,
+            dist: state.ambience_distance_m,
+            orbit: state.ambience_orbit_speed,
+          };
+        } else {
+          return {
+            az: state.sfx_azimuth_deg,
+            effAz: Math.abs(state.sfx_orbit_speed) > 0.05 ? telem.sfx_effective_az : state.sfx_azimuth_deg,
+            el: state.sfx_elevation_deg,
+            dist: state.sfx_distance_m,
+            orbit: state.sfx_orbit_speed,
+          };
+        }
+      }
+
+      function buildTrack3dPatch(track, partial) {
+        const prefix = track === "main" ? "main_" : track === "voice" ? "voice_" : track === "ambience" ? "ambience_" : "sfx_";
+        const out = {};
+        if (partial.az !== undefined) out[prefix + "azimuth_deg"] = partial.az;
+        if (partial.el !== undefined) out[prefix + "elevation_deg"] = partial.el;
+        if (partial.dist !== undefined) out[prefix + "distance_m"] = partial.dist;
+        if (partial.orbit !== undefined) out[prefix + "orbit_speed"] = partial.orbit;
+        // メインマイクの 3D 位置・周回を操作したときは自動的に単一マイク 3D HRTF モードを有効化する
+        if (track === "main" && !state.main_spatial_enabled) {
+          out.main_spatial_enabled = true;
+        }
+        return out;
+      }
+
+      function renderTabs() {
+        el("tabMain").className = "tab-btn" + (selected3dTrack === "main" ? " active-main" : "");
+        el("tabVoice").className = "tab-btn" + (selected3dTrack === "voice" ? " active-voice" : "");
+        el("tabAmbience").className = "tab-btn" + (selected3dTrack === "ambience" ? " active-ambience" : "");
+        el("tabSfx").className = "tab-btn" + (selected3dTrack === "sfx" ? " active-sfx" : "");
+        el("main3dModePanel").style.display = selected3dTrack === "main" ? "flex" : "none";
+      }
+
       function renderParams(p) {
         state = { ...state, ...p };
+        renderTabs();
 
+        // ASMR メイン
         const btnMute = el("btnMute");
-        btnMute.textContent = state.mute ? "🔇 ミュート中 (ON)" : "🔊 ミュート (OFF)";
+        btnMute.textContent = state.mute ? "🔇 ASMR ミュート中 (ON)" : "🔊 ASMR ミュート (OFF)";
         btnMute.className = state.mute ? "active-mute" : "";
 
         const btnSwap = el("btnSwapLr");
         btnSwap.textContent = state.swap_lr ? "⇄ L/R 左右反転 (ON)" : "⇄ L/R 左右反転 (OFF)";
         btnSwap.className = state.swap_lr ? "active-toggle" : "";
+
+        const btnMainSp = el("btnMainSpatial");
+        btnMainSp.textContent = state.main_spatial_enabled
+          ? "🧭 単一マイク 3D HRTF モード: ON (レーダー定位中)"
+          : "🧭 単一マイク 3D HRTF モード: OFF (生2chバイノーラル中)";
+        btnMainSp.className = state.main_spatial_enabled ? "active-spatial" : "";
+
+        const btnMainSpSub = el("btnMainSpatialSub");
+        btnMainSpSub.textContent = state.main_spatial_enabled
+          ? "🧭 単一マイク 3D: ON"
+          : "🧭 単一マイク 3D: OFF";
+        btnMainSpSub.className = state.main_spatial_enabled ? "active-spatial" : "";
+
+        el("selMainMonoSrc").value = String(state.main_mono_source || 0);
 
         const btnHpf = el("btnHpf");
         btnHpf.textContent = `ローカット HPF: ${state.hpf_enabled ? "ON" : "OFF"}`;
@@ -484,14 +947,62 @@
         btnLim.textContent = `耳保護リミッター: ${state.limiter_enabled ? "ON" : "OFF"}`;
         btnLim.className = state.limiter_enabled ? "active-toggle" : "";
 
-        if (!dragging) {
+        // Voice & SFX トグル
+        const btnVMute = el("btnVoiceMute");
+        btnVMute.textContent = state.voice_mute ? "🔇 ボイスミュート中" : "🔊 ボイス出力 (ON)";
+        btnVMute.className = state.voice_mute ? "active-mute" : "";
+
+        const btnVGate = el("btnVoiceGate");
+        btnVGate.textContent = `ノイズゲート: ${state.voice_gate_enabled ? "ON" : "OFF"}`;
+        btnVGate.className = state.voice_gate_enabled ? "active-toggle" : "";
+
+        const btnSfxLp = el("btnSfxLoop");
+        btnSfxLp.textContent = `🔁 SFX ループ: ${state.sfx_loop ? "ON" : "OFF"}`;
+        btnSfxLp.className = state.sfx_loop ? "active-toggle" : "";
+
+        const cur3d = getTrack3dFields(selected3dTrack);
+
+        if (!sliderDragging) {
           el("rngGain").value = state.gain_db;
           el("rngBalance").value = state.balance;
           el("rngWidth").value = state.width;
           el("rngHpf").value = state.hpf_cutoff_hz;
           el("rngMaster").value = state.master_gain_db;
           el("rngLimiter").value = state.limiter_threshold_db;
+
+          el("rngVoiceGain").value = state.voice_gain_db;
+          el("rngVoiceGate").value = state.voice_gate_threshold_db;
+          el("rngAmbGain").value = state.ambience_gain_db;
+          el("rngSfxGain").value = state.sfx_gain_db;
+
+          el("rng3dAz").value = Math.round(cur3d.az);
+          el("rng3dDist").value = cur3d.dist;
+          el("rng3dEl").value = Math.round(cur3d.el);
+          el("rng3dOrbit").value = Math.round(cur3d.orbit);
         }
+
+        const dirLabel = (az) => {
+          const a = Math.round(az);
+          if (Math.abs(a) <= 10) return `正面 (${a}°)`;
+          if (Math.abs(Math.abs(a) - 180) <= 10) return `真後ろ (${a}°)`;
+          if (Math.abs(a - 90) <= 12) return `右耳方向 (+${a}°)`;
+          if (Math.abs(a + 90) <= 12) return `左耳方向 (${a}°)`;
+          return a > 0 ? `右 ${a}°` : `左 ${a}°`;
+        };
+
+        el("lbl3dAz").textContent = dirLabel(cur3d.effAz);
+        el("lbl3dDist").textContent = cur3d.dist <= 0.25
+          ? `${cur3d.dist.toFixed(2)} m (耳元ささやき)`
+          : `${cur3d.dist.toFixed(2)} m`;
+        el("lbl3dEl").textContent = `${cur3d.el >= 0 ? "+" : ""}${Math.round(cur3d.el)}°`;
+        el("lbl3dOrbit").textContent = Math.abs(cur3d.orbit) < 0.5
+          ? "停止 (0°/s)"
+          : `${cur3d.orbit > 0 ? "↻ +" : "↺ "}${Math.round(cur3d.orbit)}°/s`;
+
+        el("lblVoiceGain").textContent = `${state.voice_gain_db >= 0 ? "+" : ""}${state.voice_gain_db.toFixed(1)} dB`;
+        el("lblVoiceGate").textContent = `${state.voice_gate_threshold_db.toFixed(1)} dB`;
+        el("lblAmbGain").textContent = `${state.ambience_gain_db >= 0 ? "+" : ""}${state.ambience_gain_db.toFixed(1)} dB`;
+        el("lblSfxGain").textContent = `${state.sfx_gain_db >= 0 ? "+" : ""}${state.sfx_gain_db.toFixed(1)} dB`;
 
         el("lblGain").textContent = `${state.gain_db >= 0 ? "+" : ""}${state.gain_db.toFixed(1)} dB`;
         const bal = state.balance;
@@ -505,25 +1016,98 @@
         el("lblHpf").textContent = `${Math.round(state.hpf_cutoff_hz)} Hz`;
         el("lblMaster").textContent = `${state.master_gain_db >= 0 ? "+" : ""}${state.master_gain_db.toFixed(1)} dB`;
         el("lblLimiter").textContent = `${state.limiter_threshold_db.toFixed(1)} dBFS`;
+
+        drawRadar();
+      }
+
+      function populateVoiceDevices(devices, activeName) {
+        const sel = el("selVoiceDevice");
+        const prevVal = activeName !== undefined ? activeName : sel.value;
+        sel.innerHTML = '<option value="">（無効 — トーク用サブマイクを使用しない）</option>';
+        (devices || []).forEach((name) => {
+          const opt = document.createElement("option");
+          opt.value = name;
+          opt.textContent = `🎤 ${name}`;
+          if (prevVal && name === prevVal) opt.selected = true;
+          sel.appendChild(opt);
+        });
+      }
+
+      function renderClipList() {
+        const container = el("clipList");
+        container.innerHTML = "";
+        sfxClips.forEach((clip) => {
+          const isAmb = telem.ambience_playing && telem.active_ambience_id === clip.id;
+          const isSfx = telem.sfx_playing && telem.active_sfx_id === clip.id;
+          const row = document.createElement("div");
+          row.className = "clip-item" + ((isAmb || isSfx) ? " playing" : "");
+
+          const meta = document.createElement("div");
+          meta.className = "clip-meta";
+          const nameSpan = document.createElement("span");
+          nameSpan.className = "clip-name";
+          nameSpan.textContent = clip.name;
+          const durSpan = document.createElement("span");
+          durSpan.className = "clip-dur";
+          durSpan.textContent = `${clip.duration_sec.toFixed(1)}秒 • ${isAmb ? "🌿 環境音ループ再生中" : isSfx ? "✨ SFX 再生中" : (clip.category === "file" ? "カスタム音源" : "内蔵プリセット")}`;
+          meta.appendChild(nameSpan);
+          meta.appendChild(durSpan);
+
+          const actions = document.createElement("div");
+          actions.className = "clip-actions";
+
+          const btnAmb = document.createElement("button");
+          btnAmb.type = "button";
+          btnAmb.className = "play-amb";
+          btnAmb.textContent = "🌿 環境音ループ";
+          btnAmb.addEventListener("click", () => playClip("ambience", clip.id, true));
+
+          const btnSfx = document.createElement("button");
+          btnSfx.type = "button";
+          btnSfx.className = "play-sfx";
+          btnSfx.textContent = "✨ SFX再生";
+          btnSfx.addEventListener("click", () => playClip("sfx", clip.id, state.sfx_loop));
+
+          actions.appendChild(btnAmb);
+          actions.appendChild(btnSfx);
+          row.appendChild(meta);
+          row.appendChild(actions);
+          container.appendChild(row);
+        });
       }
 
       function renderTelemetry(t) {
-        const inDbL = linToDb(t.input_peak_l);
-        const inDbR = linToDb(t.input_peak_r);
-        el("inPeakL").style.width = `${dbToPercent(inDbL)}%`;
-        el("inPeakR").style.width = `${dbToPercent(inDbR)}%`;
+        const prevAmb = `${telem.ambience_playing}:${telem.active_ambience_id}`;
+        const prevSfx = `${telem.sfx_playing}:${telem.active_sfx_id}`;
+        telem = { ...telem, ...t };
+
+        el("inPeakL").style.width = `${dbToPercent(linToDb(t.input_peak_l))}%`;
+        el("inPeakR").style.width = `${dbToPercent(linToDb(t.input_peak_r))}%`;
         el("inValL").textContent = fmtDb(t.input_peak_l);
         el("inValR").textContent = fmtDb(t.input_peak_r);
 
-        const outRmsDbL = linToDb(t.output_rms_l);
-        const outRmsDbR = linToDb(t.output_rms_r);
-        const outPkDbL = linToDb(t.output_peak_l);
-        const outPkDbR = linToDb(t.output_peak_r);
+        el("voicePeakBar").style.width = `${dbToPercent(linToDb(t.voice_peak))}%`;
+        const gateLbl = el("voiceGateBadge");
+        if (!t.voice_connected) {
+          gateLbl.textContent = "未選択";
+          gateLbl.style.color = "#8b95a5";
+        } else if (t.voice_gate_open) {
+          gateLbl.textContent = "OPEN 🟢";
+          gateLbl.style.color = "#7ee787";
+        } else {
+          gateLbl.textContent = "CLOSED";
+          gateLbl.style.color = "#8b95a5";
+        }
 
-        el("outRmsL").style.width = `${dbToPercent(outRmsDbL)}%`;
-        el("outRmsR").style.width = `${dbToPercent(outRmsDbR)}%`;
-        el("outTickL").style.left = `${dbToPercent(outPkDbL)}%`;
-        el("outTickR").style.left = `${dbToPercent(outPkDbR)}%`;
+        const combinedSfxPk = Math.max(t.ambience_peak || 0, t.sfx_peak || 0);
+        el("sfxPeakBar").style.width = `${dbToPercent(linToDb(combinedSfxPk))}%`;
+        const activeCount = (t.ambience_playing ? 1 : 0) + (t.sfx_playing ? 1 : 0);
+        el("sfxStateVal").textContent = activeCount > 0 ? `${activeCount}ch 再生中` : "停止中";
+
+        el("outRmsL").style.width = `${dbToPercent(linToDb(t.output_rms_l))}%`;
+        el("outRmsR").style.width = `${dbToPercent(linToDb(t.output_rms_r))}%`;
+        el("outTickL").style.left = `${dbToPercent(linToDb(t.output_peak_l))}%`;
+        el("outTickR").style.left = `${dbToPercent(linToDb(t.output_peak_r))}%`;
         el("outValL").textContent = fmtDb(t.output_peak_l);
         el("outValR").textContent = fmtDb(t.output_peak_r);
 
@@ -535,11 +1119,35 @@
         el("bufMax").textContent = `${t.max_buffer_ms.toFixed(0)} ms`;
         el("driftCount").textContent = `${t.drift_trim_count}`;
 
+        if (t.voice_connected && t.voice_device_name) {
+          const sel = el("selVoiceDevice");
+          if (sel.value !== t.voice_device_name) {
+            for (const opt of sel.options) {
+              if (opt.value === t.voice_device_name) {
+                sel.value = t.voice_device_name;
+                break;
+              }
+            }
+          }
+        }
+
+        const nowAmb = `${telem.ambience_playing}:${telem.active_ambience_id}`;
+        const nowSfx = `${telem.sfx_playing}:${telem.active_sfx_id}`;
+        if (prevAmb !== nowAmb || prevSfx !== nowSfx) {
+          renderClipList();
+        }
+
+        // Orbit 回転中の角度表示更新
+        const cur3d = getTrack3dFields(selected3dTrack);
+        if (Math.abs(cur3d.orbit) > 0.05) {
+          el("lbl3dAz").textContent = `${Math.round(cur3d.effAz)}° (周回中)`;
+        }
+
         if (t.device && t.device.input_device_name) {
           const d = t.device;
           el("deviceBadge").className = d.device_channels >= 2 ? "badge ok" : "badge warn";
           el("deviceBadge").textContent = `🎙 ${d.input_device_name} (${d.device_channels}ch)`;
-          el("srText").textContent = `${d.device_sample_rate} Hz (${d.device_sample_rate === 48000 ? "ネイティブ直通" : "48kHz自動変換"})`;
+          el("srText").textContent = `${d.device_sample_rate} Hz (${d.device_sample_rate === 48000 ? "ネイティブ直通" : "48kHz変換"})`;
 
           const modeBadge = el("modeBadge");
           if (d.mode === "loopback") {
@@ -556,7 +1164,7 @@
           const warnBanner = el("rateWarning");
           if (d.device_channels < 2) {
             warnBanner.style.display = "block";
-            warnBanner.textContent = "⚠️ 入力デバイスが 1ch (モノラル) になっています！Windows の「サウンドの詳細設定 → 録音 → DR-07X のプロパティ → 詳細」で「2チャンネル、48000 Hz」に変更してください。";
+            warnBanner.textContent = "💡 1ch (モノラル) マイクを検出したため「単一マイク 3D HRTF モード」を有効化しています。下の 360° レーダーでそのまま立体定位できます！（DR-07X を生 2ch で使う場合は Windows サウンド設定を 2チャンネルに変更してください）";
           } else if (d.device_sample_rate !== 48000) {
             warnBanner.style.display = "block";
             warnBanner.textContent = `💡 現在 ${d.device_sample_rate} Hz から 48000 Hz へ自動リサンプリング中です。DR-07X 本体の USB オーディオI/F 設定を「48kHz」に合わせるとさらに低遅延になります。`;
@@ -564,8 +1172,300 @@
             warnBanner.style.display = "none";
           }
         }
+
+        drawRadar();
       }
 
+      // ============================================================
+      // 360° レーダーキャンバス描画 & ドラッグ操作
+      // 耳元近接域 (0.15m〜0.8m) を広く操作しやすくする非線形距離マッピング
+      // ============================================================
+      const RADAR_MIN_DIST = 0.15;
+      const RADAR_MAX_DIST = 4.0;
+
+      function distToNormRadius(dist) {
+        const clamped = Math.max(RADAR_MIN_DIST, Math.min(RADAR_MAX_DIST, dist));
+        const norm = (clamped - RADAR_MIN_DIST) / (RADAR_MAX_DIST - RADAR_MIN_DIST);
+        return 0.16 + 0.76 * Math.sqrt(norm);
+      }
+
+      function normRadiusToDist(rNorm) {
+        if (rNorm <= 0.16) return RADAR_MIN_DIST;
+        const t = Math.min(1.0, (rNorm - 0.16) / 0.76);
+        return +(RADAR_MIN_DIST + t * t * (RADAR_MAX_DIST - RADAR_MIN_DIST)).toFixed(2);
+      }
+
+      function polarToCanvas(azDeg, distM, cx, cy, maxR) {
+        const r = distToNormRadius(distM) * maxR;
+        const rad = (azDeg * Math.PI) / 180.0;
+        // 0° = 上 (Front), +90° = 右 (Right Ear), -90° = 左 (Left Ear), 180° = 下 (Rear)
+        return {
+          x: cx + r * Math.sin(rad),
+          y: cy - r * Math.cos(rad),
+        };
+      }
+
+      function drawRadar() {
+        const canvas = el("radarCanvas");
+        const dpr = window.devicePixelRatio || 1;
+        const cssSize = canvas.clientWidth || 340;
+        if (canvas.width !== Math.round(cssSize * dpr)) {
+          canvas.width = Math.round(cssSize * dpr);
+          canvas.height = Math.round(cssSize * dpr);
+        }
+        const ctx = canvas.getContext("2d");
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        const w = cssSize;
+        const h = cssSize;
+        const cx = w / 2;
+        const cy = h / 2;
+        const maxR = (w / 2) - 16;
+
+        ctx.clearRect(0, 0, w, h);
+
+        // 耳元 ASMR 近接ゾーンハイライト (0.15m 〜 0.45m)
+        const nearR = distToNormRadius(0.45) * maxR;
+        const grad = ctx.createRadialGradient(cx, cy, 14, cx, cy, nearR);
+        grad.addColorStop(0, "rgba(88, 166, 255, 0.16)");
+        grad.addColorStop(1, "rgba(88, 166, 255, 0.0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, nearR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 同心距離リング
+        const rings = [
+          { d: 0.20, label: "20cm" },
+          { d: 0.60, label: "60cm" },
+          { d: 1.50, label: "1.5m" },
+          { d: 3.50, label: "3.5m" },
+        ];
+        ctx.lineWidth = 1;
+        rings.forEach(({ d, label }) => {
+          const r = distToNormRadius(d) * maxR;
+          ctx.strokeStyle = d <= 0.25 ? "rgba(88, 166, 255, 0.32)" : "rgba(139, 149, 165, 0.18)";
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.fillStyle = "rgba(139, 149, 165, 0.55)";
+          ctx.font = "10px Segoe UI, sans-serif";
+          ctx.fillText(label, cx + 4, cy - r + 11);
+        });
+
+        // 十字軸
+        ctx.strokeStyle = "rgba(139, 149, 165, 0.18)";
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - maxR); ctx.lineTo(cx, cy + maxR);
+        ctx.moveTo(cx - maxR, cy); ctx.lineTo(cx + maxR, cy);
+        ctx.stroke();
+
+        // 方位ラベル
+        ctx.fillStyle = "#8b95a5";
+        ctx.font = "bold 11px Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("FRONT 0°", cx, 15);
+        ctx.fillText("REAR 180°", cx, h - 6);
+        ctx.textAlign = "left";
+        ctx.fillText("L -90°", 8, cy - 5);
+        ctx.textAlign = "right";
+        ctx.fillText("R +90°", w - 8, cy - 5);
+
+        // リスナー頭部と左右耳の描画
+        ctx.fillStyle = "#2b364b";
+        ctx.strokeStyle = "#6e82a3";
+        ctx.lineWidth = 1.8;
+        // 左耳・右耳
+        ctx.beginPath();
+        ctx.ellipse(cx - 16, cy, 4, 8, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx + 16, cy, 4, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // 鼻（前向き三角形）
+        ctx.beginPath();
+        ctx.moveTo(cx - 5, cy - 14);
+        ctx.lineTo(cx, cy - 22);
+        ctx.lineTo(cx + 5, cy - 14);
+        ctx.closePath();
+        ctx.fillStyle = "#8fa8cf";
+        ctx.fill();
+        // 頭
+        ctx.beginPath();
+        ctx.arc(cx, cy, 15, 0, Math.PI * 2);
+        ctx.fillStyle = "#1f293a";
+        ctx.fill();
+        ctx.stroke();
+
+        // 4つの音源ノードを描画 (Main ピンを最前面に配置)
+        const mainPeak = Math.max(telem.input_peak_l || 0, telem.input_peak_r || 0);
+        const nodes = [
+          {
+            key: "ambience",
+            label: "Amb",
+            color: "#3fb950",
+            glow: "rgba(63, 185, 80, 0.38)",
+            active: telem.ambience_playing && !state.ambience_mute,
+            dimmed: false,
+            peak: telem.ambience_peak || 0,
+            ...getTrack3dFields("ambience"),
+          },
+          {
+            key: "sfx",
+            label: "SFX",
+            color: "#bc8cff",
+            glow: "rgba(188, 140, 255, 0.38)",
+            active: telem.sfx_playing && !state.sfx_mute,
+            dimmed: false,
+            peak: telem.sfx_peak || 0,
+            ...getTrack3dFields("sfx"),
+          },
+          {
+            key: "voice",
+            label: "Sub",
+            color: "#58a6ff",
+            glow: "rgba(88, 166, 255, 0.42)",
+            active: telem.voice_connected && !state.voice_mute,
+            dimmed: !telem.voice_connected,
+            peak: telem.voice_peak || 0,
+            ...getTrack3dFields("voice"),
+          },
+          {
+            key: "main",
+            label: state.main_spatial_enabled ? "Main 3D" : "Main(2ch)",
+            color: "#f0883e",
+            glow: "rgba(240, 136, 62, 0.45)",
+            active: state.main_spatial_enabled && !state.mute,
+            dimmed: !state.main_spatial_enabled,
+            peak: mainPeak,
+            ...getTrack3dFields("main"),
+          },
+        ];
+
+        nodes.forEach((n) => {
+          const pt = polarToCanvas(n.effAz, n.dist, cx, cy, maxR);
+          const isSel = selected3dTrack === n.key;
+
+          ctx.save();
+          if (n.dimmed) ctx.globalAlpha = 0.55;
+
+          // 自動周回中は軌道リングを点線表示
+          if (Math.abs(n.orbit) > 0.05) {
+            const orbitR = distToNormRadius(n.dist) * maxR;
+            ctx.save();
+            ctx.setLineDash([4, 4]);
+            ctx.strokeStyle = n.glow;
+            ctx.lineWidth = 1.3;
+            ctx.beginPath();
+            ctx.arc(cx, cy, orbitR, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // 音量リアクティブ波紋
+          if (n.active && n.peak > 0.005) {
+            const pulseR = 14 + Math.min(24, n.peak * 48);
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, pulseR, 0, Math.PI * 2);
+            ctx.fillStyle = n.glow;
+            ctx.fill();
+          }
+
+          // 選択枠
+          if (isSel) {
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, 16, 0, Math.PI * 2);
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+
+          // 本体ピン
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 11, 0, Math.PI * 2);
+          ctx.fillStyle = n.color;
+          ctx.fill();
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = "#0b0e14";
+          ctx.stroke();
+
+          // ラベル
+          ctx.fillStyle = "#e6edf3";
+          ctx.font = "bold 11px Segoe UI, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(n.label, pt.x, pt.y - 15);
+          ctx.restore();
+        });
+
+        ctx.restore();
+      }
+
+      function setupRadarInteraction() {
+        const canvas = el("radarCanvas");
+
+        function getCanvasCoords(ev) {
+          const rect = canvas.getBoundingClientRect();
+          return {
+            x: ev.clientX - rect.left,
+            y: ev.clientY - rect.top,
+            w: rect.width,
+            h: rect.height,
+          };
+        }
+
+        function applyPointerToTrack(track, x, y, w, h) {
+          const cx = w / 2;
+          const cy = h / 2;
+          const maxR = (w / 2) - 16;
+          const dx = x - cx;
+          const dy = cy - y; // 上が +Y (Front 0°)
+          const rPx = Math.hypot(dx, dy);
+          const azDeg = Math.round((Math.atan2(dx, dy) * 180.0) / Math.PI);
+          const distM = normRadiusToDist(rPx / maxR);
+          sendPatch(buildTrack3dPatch(track, { az: azDeg, dist: distM }));
+        }
+
+        canvas.addEventListener("pointerdown", (ev) => {
+          canvas.setPointerCapture(ev.pointerId);
+          const { x, y, w, h } = getCanvasCoords(ev);
+          const cx = w / 2;
+          const cy = h / 2;
+          const maxR = (w / 2) - 16;
+
+          // 一番近いピンを探す（28px 以内ならそのトラックを選択してドラッグ開始、それ以外は現在選択中トラックを移動）
+          let closest = selected3dTrack;
+          let minD = 28.0;
+          ["main", "voice", "ambience", "sfx"].forEach((key) => {
+            const f = getTrack3dFields(key);
+            const pt = polarToCanvas(f.effAz, f.dist, cx, cy, maxR);
+            const d = Math.hypot(x - pt.x, y - pt.y);
+            if (d < minD) {
+              minD = d;
+              closest = key;
+            }
+          });
+
+          selected3dTrack = closest;
+          radarDraggingTrack = closest;
+          applyPointerToTrack(closest, x, y, w, h);
+        });
+
+        canvas.addEventListener("pointermove", (ev) => {
+          if (!radarDraggingTrack) return;
+          const { x, y, w, h } = getCanvasCoords(ev);
+          applyPointerToTrack(radarDraggingTrack, x, y, w, h);
+        });
+
+        const stopDrag = () => { radarDraggingTrack = null; };
+        canvas.addEventListener("pointerup", stopDrag);
+        canvas.addEventListener("pointercancel", stopDrag);
+        window.addEventListener("resize", drawRadar);
+      }
+
+      // ============================================================
+      // API & WebSocket 通信
+      // ============================================================
       function sendPatch(patch) {
         state = { ...state, ...patch };
         renderParams(state);
@@ -580,10 +1480,56 @@
         }
       }
 
+      async function playClip(slot, id, looped) {
+        try {
+          const res = await fetch("/api/sfx/play", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ slot, id, looped }),
+          });
+          const data = await res.json();
+          if (!data.ok && data.message) showToast(data.message, true);
+        } catch (e) {
+          showToast("SFX 再生リクエストに失敗しました", true);
+        }
+      }
+
+      async function stopSlot(slot) {
+        await fetch("/api/sfx/stop", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ slot }),
+        }).catch(() => {});
+      }
+
+      async function uploadAudioFile(file) {
+        if (!file) return;
+        showToast(`'${file.name}' をデコード中...`);
+        try {
+          const buf = await file.arrayBuffer();
+          const res = await fetch(`/api/sfx/upload?name=${encodeURIComponent(file.name)}`, {
+            method: "POST",
+            body: buf,
+          });
+          const data = await res.json();
+          if (data.ok) {
+            if (data.sfx_clips) {
+              sfxClips = data.sfx_clips;
+              renderClipList();
+            }
+            showToast(data.message || "音源を追加しました！");
+          } else {
+            showToast(data.message || "音源のデコードに失敗しました", true);
+          }
+        } catch (e) {
+          showToast("アップロードに失敗しました", true);
+        }
+      }
+
       function bindSlider(id, key, defaultVal) {
         const input = el(id);
-        input.addEventListener("pointerdown", () => { dragging = true; });
-        window.addEventListener("pointerup", () => { dragging = false; });
+        input.addEventListener("pointerdown", () => { sliderDragging = true; });
+        window.addEventListener("pointerup", () => { sliderDragging = false; });
         input.addEventListener("input", () => {
           sendPatch({ [key]: parseFloat(input.value) });
         });
@@ -593,12 +1539,134 @@
         });
       }
 
+      function bind3dSlider(id, propKey, defaultValFn) {
+        const input = el(id);
+        input.addEventListener("pointerdown", () => { sliderDragging = true; });
+        window.addEventListener("pointerup", () => { sliderDragging = false; });
+        input.addEventListener("input", () => {
+          sendPatch(buildTrack3dPatch(selected3dTrack, { [propKey]: parseFloat(input.value) }));
+        });
+        input.addEventListener("dblclick", () => {
+          const def = defaultValFn();
+          input.value = def;
+          sendPatch(buildTrack3dPatch(selected3dTrack, { [propKey]: def }));
+        });
+      }
+
+      // 各種イベント登録
       bindSlider("rngGain", "gain_db", 0.0);
       bindSlider("rngBalance", "balance", 0.0);
       bindSlider("rngWidth", "width", 1.0);
       bindSlider("rngHpf", "hpf_cutoff_hz", 40.0);
       bindSlider("rngMaster", "master_gain_db", 0.0);
       bindSlider("rngLimiter", "limiter_threshold_db", -1.0);
+
+      bindSlider("rngVoiceGain", "voice_gain_db", 0.0);
+      bindSlider("rngVoiceGate", "voice_gate_threshold_db", -42.0);
+      bindSlider("rngAmbGain", "ambience_gain_db", -6.0);
+      bindSlider("rngSfxGain", "sfx_gain_db", -3.0);
+
+      bind3dSlider("rng3dAz", "az", () => 0);
+      bind3dSlider("rng3dDist", "dist", () => (selected3dTrack === "main" ? 0.35 : 0.85));
+      bind3dSlider("rng3dEl", "el", () => 0);
+      bind3dSlider("rng3dOrbit", "orbit", () => 0);
+
+      el("tabMain").addEventListener("click", () => { selected3dTrack = "main"; renderParams(state); });
+      el("tabVoice").addEventListener("click", () => { selected3dTrack = "voice"; renderParams(state); });
+      el("tabAmbience").addEventListener("click", () => { selected3dTrack = "ambience"; renderParams(state); });
+      el("tabSfx").addEventListener("click", () => { selected3dTrack = "sfx"; renderParams(state); });
+
+      const toggleMainSpatial = () => {
+        sendPatch({ main_spatial_enabled: !state.main_spatial_enabled });
+      };
+      el("btnMainSpatial").addEventListener("click", toggleMainSpatial);
+      el("btnMainSpatialSub").addEventListener("click", toggleMainSpatial);
+      el("selMainMonoSrc").addEventListener("change", (ev) => {
+        sendPatch({ main_mono_source: parseInt(ev.target.value, 10) || 0 });
+      });
+
+      document.querySelectorAll("[data-pos-preset]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const [az, elv, dist] = btn.dataset.posPreset.split(",").map(parseFloat);
+          sendPatch(buildTrack3dPatch(selected3dTrack, { az, el: elv, dist, orbit: 0 }));
+        });
+      });
+
+      document.querySelectorAll("[data-orbit-preset]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const spd = parseFloat(btn.dataset.orbitPreset);
+          if (spd === 0) {
+            // 周回停止時は現在回っていた実効角度の位置でピタッと止める
+            const cur = getTrack3dFields(selected3dTrack);
+            sendPatch(buildTrack3dPatch(selected3dTrack, { az: Math.round(cur.effAz), orbit: 0 }));
+          } else {
+            sendPatch(buildTrack3dPatch(selected3dTrack, { orbit: spd }));
+          }
+        });
+      });
+
+      el("selVoiceDevice").addEventListener("change", async (ev) => {
+        const device = ev.target.value;
+        try {
+          const res = await fetch("/api/voice-device", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ device }),
+          });
+          const data = await res.json();
+          if (data.message) showToast(data.message, !data.ok);
+        } catch (_) {
+          showToast("マイク切替通信に失敗しました", true);
+        }
+      });
+
+      el("btnRefreshDevices").addEventListener("click", async () => {
+        try {
+          const res = await fetch("/api/devices");
+          const data = await res.json();
+          if (data.input_devices) {
+            populateVoiceDevices(data.input_devices, telem.voice_device_name);
+            showToast("マイク一覧を更新しました");
+          }
+        } catch (_) {}
+      });
+
+      el("btnVoiceMute").addEventListener("click", () => sendPatch({ voice_mute: !state.voice_mute }));
+      el("btnVoiceGate").addEventListener("click", () => sendPatch({ voice_gate_enabled: !state.voice_gate_enabled }));
+      el("btnStopAmbience").addEventListener("click", () => stopSlot("ambience"));
+      el("btnStopSfx").addEventListener("click", () => stopSlot("sfx"));
+      el("btnSfxLoop").addEventListener("click", () => sendPatch({ sfx_loop: !state.sfx_loop }));
+
+      el("btnRescanSfx").addEventListener("click", async () => {
+        try {
+          const res = await fetch("/api/sfx/rescan", { method: "POST" });
+          const data = await res.json();
+          if (data.sfx_clips) {
+            sfxClips = data.sfx_clips;
+            renderClipList();
+          }
+          if (data.message) showToast(data.message, !data.ok);
+        } catch (_) {}
+      });
+
+      const dz = el("sfxDropzone");
+      const fi = el("sfxFileInput");
+      dz.addEventListener("click", () => fi.click());
+      fi.addEventListener("change", () => {
+        if (fi.files && fi.files[0]) {
+          uploadAudioFile(fi.files[0]);
+          fi.value = "";
+        }
+      });
+      dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("dragover"); });
+      dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
+      dz.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dz.classList.remove("dragover");
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+          uploadAudioFile(e.dataTransfer.files[0]);
+        }
+      });
 
       el("btnMute").addEventListener("click", () => sendPatch({ mute: !state.mute }));
       el("btnSwapLr").addEventListener("click", () => sendPatch({ swap_lr: !state.swap_lr }));
@@ -621,6 +1689,33 @@
           width: 1.0,
           hpf_enabled: true,
           hpf_cutoff_hz: 40.0,
+          main_spatial_enabled: false,
+          main_mono_source: 0,
+          main_azimuth_deg: 0.0,
+          main_elevation_deg: 0.0,
+          main_distance_m: 0.35,
+          main_orbit_speed: 0.0,
+          voice_gain_db: 0.0,
+          voice_mute: false,
+          voice_gate_enabled: true,
+          voice_gate_threshold_db: -42.0,
+          voice_azimuth_deg: 0.0,
+          voice_elevation_deg: 0.0,
+          voice_distance_m: 0.85,
+          voice_orbit_speed: 0.0,
+          ambience_gain_db: -6.0,
+          ambience_mute: false,
+          ambience_azimuth_deg: -45.0,
+          ambience_elevation_deg: 15.0,
+          ambience_distance_m: 1.6,
+          ambience_orbit_speed: 0.0,
+          sfx_gain_db: -3.0,
+          sfx_mute: false,
+          sfx_loop: false,
+          sfx_azimuth_deg: 60.0,
+          sfx_elevation_deg: 0.0,
+          sfx_distance_m: 0.45,
+          sfx_orbit_speed: 0.0,
           master_gain_db: 0.0,
           limiter_enabled: true,
           limiter_threshold_db: -1.0,
@@ -640,8 +1735,15 @@
         ws.addEventListener("message", (ev) => {
           try {
             const msg = JSON.parse(ev.data);
+            if (msg.input_devices) {
+              populateVoiceDevices(msg.input_devices, msg.telemetry ? msg.telemetry.voice_device_name : undefined);
+            }
+            if (msg.sfx_clips) {
+              sfxClips = msg.sfx_clips;
+              renderClipList();
+            }
             if (msg.type === "init" || msg.type === "params") {
-              renderParams(msg.params);
+              if (msg.params) renderParams(msg.params);
             }
             if (msg.telemetry) {
               renderTelemetry(msg.telemetry);
@@ -656,6 +1758,8 @@
         });
       }
 
+      setupRadarInteraction();
+      drawRadar();
       connectWs();
     })();
   </script>

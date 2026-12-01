@@ -1,20 +1,31 @@
 use std::f32::consts::PI;
 
+use serde::{Deserialize, Serialize};
+
 use crate::dsp::params::{db_to_linear, SmoothedParam};
 
-/// Phase 2 の HRTF 3D定位トラック拡張を見据えた空間座標型
-#[allow(dead_code)]
-#[derive(Debug, Clone, Copy, Default)]
+/// HRTF 3D空間定位の極座標パラメータ
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct SpatialPos {
-    /// 水平角（度：0=正面, +90=右耳, -90=左耳, 180=真後ろ）
+    /// 水平角（度：0=正面, +90=右耳, -90=左耳, ±180=真後ろ）
     pub azimuth_deg: f32,
-    /// 仰角（度：-90〜+90）
+    /// 仰角（度：-90=真下, 0=水平, +90=真上）
     pub elevation_deg: f32,
-    /// 距離（メートル：0.15〜10.0）
+    /// 距離（メートル：0.15=耳元極近接 〜 10.0=遠方）
     pub distance_m: f32,
 }
 
-/// Phase 2 でモノラル音源（ボイス・効果音）をバイノーラル化する共通トレイト
+impl Default for SpatialPos {
+    fn default() -> Self {
+        Self {
+            azimuth_deg: 0.0,
+            elevation_deg: 0.0,
+            distance_m: 1.0,
+        }
+    }
+}
+
+/// モノラル音源（トーク用ボイス・効果音・環境音）をバイノーラル化する共通トレイト（Phase 3 実測HRIR切替とも共通）
 #[allow(dead_code)]
 pub trait Spatializer: Send {
     fn set_position(&mut self, pos: SpatialPos);
@@ -148,7 +159,21 @@ impl BinauralProcessor {
     }
 
     /// インターリーブされたステレオバッファ (`[L0, R0, L1, R1, ...]`) をインプレース処理する
+    #[allow(dead_code)]
     pub fn process_in_place(&mut self, buf: &mut [f32], targets: BinauralTargets) {
+        self.process_with_mono_tap(buf, targets, 0, None);
+    }
+
+    /// ステレオ調整をインプレース実行しつつ、単一マイク 3D HRTF モード用に
+    /// HPF・入力ゲイン・ミュート適用後のクリーンなモノラル信号を `mono_out` へ抽出する。
+    /// `mono_source`: `0` = L+R 平均, `1` = Left(Ch0)単体, `2` = Right(Ch1)単体
+    pub fn process_with_mono_tap(
+        &mut self,
+        buf: &mut [f32],
+        targets: BinauralTargets,
+        mono_source: u32,
+        mut mono_out: Option<&mut [f32]>,
+    ) {
         self.hpf.set_cutoff(targets.hpf_cutoff_hz);
         self.gain_lin.set_target(db_to_linear(targets.gain_db));
         self.mute_gate.set_target(if targets.mute { 0.0 } else { 1.0 });
@@ -159,7 +184,7 @@ impl BinauralProcessor {
         self.hpf_mix
             .set_target(if targets.hpf_enabled { 1.0 } else { 0.0 });
 
-        for frame in buf.chunks_exact_mut(2) {
+        for (idx, frame) in buf.chunks_exact_mut(2).enumerate() {
             let raw_l = frame[0];
             let raw_r = frame[1];
 
@@ -173,6 +198,17 @@ impl BinauralProcessor {
             let g = self.gain_lin.next_value() * self.mute_gate.next_value();
             l *= g;
             r *= g;
+
+            // 単一マイク 3D HRTF 用のモノラル信号タップ出力
+            if let Some(m_slice) = mono_out.as_deref_mut() {
+                if idx < m_slice.len() {
+                    m_slice[idx] = match mono_source {
+                        1 => l,
+                        2 => r,
+                        _ => 0.5 * (l + r),
+                    };
+                }
+            }
 
             // 3. L/R スムーズクロスフェード反転（DR-07X A-B / X-Y 向き補正）
             let sw = self.swap_mix.next_value();
